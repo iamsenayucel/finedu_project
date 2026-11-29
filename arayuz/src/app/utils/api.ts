@@ -7,10 +7,18 @@ import { invalidateCache } from "./apiCache";
 // Backend origin secret değildir (bkz. CLAUDE.md), bu yüzden build-time env
 // değişkeni olarak taşınması güvenlik riski oluşturmaz — yalnızca farklı
 // ortamlar (lokal backend, staging vb.) için override edilebilirliği sağlar.
-// VITE_API_BASE_URL tanımlı değilse yerel backend'e bağlanır. Canlı Vercel
-// ortamında VITE_API_BASE_URL açıkça mevcut Render backend adresine ayarlanır.
+// Adres seçimi: VITE_API_BASE_URL tanımlıysa (ve boş değilse) onu kullanıyorum.
+// Tanımlı değilse canlı build'de (npm run build) Render'daki backend'e,
+// geliştirmede (npm run dev / testler) yerel backend'e bağlanıyorum. Canlı
+// build için ayrı bir varsayılan tutuyorum çünkü Vercel'de bu değişken
+// unutulduğunda site herkesin tarayıcısında localhost'a bağlanmaya çalışıp
+// "Failed to fetch" hatası veriyordu.
+const PRODUCTION_API_URL = "https://finedu-project.onrender.com";
+const DEVELOPMENT_API_URL = "http://localhost:8000";
+
 export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000";
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+  (import.meta.env.PROD ? PRODUCTION_API_URL : DEVELOPMENT_API_URL);
 
 // Bilinen tüm sayfalar bugün token'ı localStorage["token"] altında okuyor;
 // bu format/konum değişmiyor, yalnızca tekrar eden okuma tek yere toplanıyor.
