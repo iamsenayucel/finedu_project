@@ -121,13 +121,19 @@ WSGI_APPLICATION = 'finedu_core.wsgi.application'
 # e2e_db.sqlite3) geçirir (bkz. CLAUDE.md "E2E tests") — DATABASE_URL set edilmediği
 # için _is_production_like / SECRET_KEY zorunluluğu tetiklenmez, normal yerel
 # `runserver` akışı env değişkeni tanımlanmadığı sürece birebir aynı kalır.
+#
+# Boş bırakılmış bir DATABASE_URL'i (ör. CI'daki `DATABASE_URL: ""`) tanımsız
+# sayıyorum. dj_database_url.config() boş değerde sqlite'a düşmüyor, veritabanı
+# ayarını tamamen boş bırakıyordu; Django da "dummy" motorla açılıp her
+# sorguda ImproperlyConfigured veriyordu. Aşağıdaki güvenlik kontrolleri de
+# boş değeri zaten tanımsız sayıyor, böylece hepsi tutarlı.
+_database_url = os.environ.get('DATABASE_URL') or (
+    'sqlite:///' + str(BASE_DIR / os.environ.get('SQLITE_NAME', 'db.sqlite3'))
+)
 DATABASES = {
     # Eğer sistemde bir DATABASE_URL (Neon.tech linki) varsa onu kullan,
     # yoksa (kendi bilgisayarında test ediyorsan) eski sqlite3'ü kullan.
-    'default': dj_database_url.config(
-        default='sqlite:///' + str(BASE_DIR / os.environ.get('SQLITE_NAME', 'db.sqlite3')),
-        conn_max_age=600
-    )
+    'default': dj_database_url.parse(_database_url, conn_max_age=600)
 }
 
 
