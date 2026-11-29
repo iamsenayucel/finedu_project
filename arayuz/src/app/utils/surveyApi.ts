@@ -1,6 +1,6 @@
 // Ön/son anket API'sinin ret nedenlerini öğrenciye anlaşılır Türkçe
 // mesajlara çevirir. Backend her kural ihlalinde sabit bir `code` döner
-// (bkz. accounts/surveys.py SurveyRuleError, accounts/views.py anket uçları).
+// (bkz. accounts/surveys.py SurveyRuleError, accounts/views/surveys.py anket uçları).
 
 export const SURVEY_ERROR_MESSAGES: Record<string, string> = {
   invalid_answer: "Bu cevap geçerli değil. Lütfen seçeneklerden birini yeniden seç.",

@@ -213,7 +213,7 @@ REST_FRAMEWORK = {
 
 # --- LOGGING (AŞAMA 4 — Observability) ---
 # Önceden hiçbir LOGGING config yoktu: logger.exception(...) çağrıları
-# (accounts/views.py) Python'ın logging.lastResort fallback'ine düşüyordu —
+# (accounts/views/) Python'ın logging.lastResort fallback'ine düşüyordu —
 # bu, formatter'sız bir StreamHandler olduğu için sadece ham mesaj +
 # traceback yazdırıyor (MEASURED: timestamp/level/logger adı YOK). Bu da
 # production'da (Render log akışı) hangi modülün, ne zaman, hangi seviyede
@@ -223,7 +223,7 @@ REST_FRAMEWORK = {
 # değiştirmeden, yalnızca level/timestamp/logger adı/mesaj/exception içeren
 # bir konsol handler'ı ekliyor (stdout/stderr zaten Render tarafından
 # toplanıyor — ayrı bir log dosyası/servisi gerekmiyor). PII/token/request
-# body burada LOGLANMIYOR (bkz. accounts/views.py — hiçbir logger çağrısı
+# body burada LOGLANMIYOR (bkz. accounts/views/ — hiçbir logger çağrısı
 # request.data'yı veya Authorization header'ını mesaja dahil etmiyor).
 #
 # Varsayılan seviye production'da (DATABASE_URL tanımlıysa) INFO, yerel

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { invalidateCache } from "../utils/apiCache";
 
 const navigateMock = vi.fn();
@@ -73,7 +74,7 @@ describe("AdminPanel.tsx — request failure vs genuinely empty data (AŞAMA 5 k
 
   it("a non-admin (403 on /api/users/, backend-expected) redirects to /dashboard — not the error state (regression)", async () => {
     // Backend /api/users/'ı ADMIN olmayana bilinçli olarak 403 ile reddeder
-    // (rol yetkisi, bkz. accounts/views.py). Bu bir "request failure" değil
+    // (rol yetkisi, bkz. accounts/views/). Bu bir "request failure" değil
     // — AdminPanel'in kendi role-check redirect'i devreye girmeli. Kısa süre
     // önce bu senaryo yanlışlıkla error state'e düşüyordu (öğrenci /admin'de
     // takılı kalıyordu) çünkü ok-check role-check'ten ÖNCE çalışıyordu.
@@ -90,6 +91,40 @@ describe("AdminPanel.tsx — request failure vs genuinely empty data (AŞAMA 5 k
 
     await vi.waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/dashboard"));
     expect(screen.queryByText("Yönetim paneli verileri yüklenemedi")).not.toBeInTheDocument();
+  });
+
+  it("tab data and UI state survive switching tabs (no refetch, search kept)", async () => {
+    // Sekme verisi/durumu AdminPanel'deki hook'larda tutulur (bkz. ./admin/);
+    // sekme bileşenleri yalnızca görünüm. Durum sekmenin içine taşınırsa her
+    // geçişte sıfırlanır ve rapor yeniden çekilir — bu test bunu yakalar.
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      requests.push(url);
+      if (url.endsWith("/api/me/")) return jsonResponse(ADMIN_ME);
+      if (url.endsWith("/api/units/")) return jsonResponse([]);
+      if (url.endsWith("/api/users/")) return jsonResponse([]);
+      if (url.endsWith("/api/admin-report/")) {
+        return jsonResponse({
+          summary: { total_students: 0, active_this_week: 0, total_completions: 0, avg_score: 0 },
+          daily_activity: [], grade_distribution: [], top_students: [], at_risk: [], content_stats: [],
+        });
+      }
+      throw new Error(`Unexpected fetch in this test: ${url}`);
+    }));
+    const user = userEvent.setup();
+
+    render(<AdminPanel />);
+    await user.type(await screen.findByPlaceholderText("Ünite, konu veya içerik ara..."), "bütçe");
+
+    await user.click(screen.getByRole("button", { name: /Raporlar/ }));
+    expect(await screen.findByText("Platform Raporları")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Eğitim İçerikleri/ }));
+    expect(screen.getByPlaceholderText("Ünite, konu veya içerik ara...")).toHaveValue("bütçe");
+    await user.click(screen.getByRole("button", { name: /Raporlar/ }));
+    expect(await screen.findByText("Platform Raporları")).toBeInTheDocument();
+
+    expect(requests.filter((u) => u.endsWith("/api/admin-report/"))).toHaveLength(1);
   });
 
   it("a genuine 401 clears the session via the global handler", async () => {

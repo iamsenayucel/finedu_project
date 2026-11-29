@@ -31,7 +31,7 @@ type ProgressNotice = {
 };
 
 // /api/progress/ POST reddi → öğrenciye gösterilecek Türkçe mesaj.
-// Backend 'code' alanı (accounts/views.py user_progress_api) birincil
+// Backend 'code' alanı (accounts/views/progress.py user_progress_api) birincil
 // kaynak; tanınmayan durumlarda backend'in kendi (Türkçe) mesajına düşülür.
 function progressErrorMessage(status: number, data: { code?: string; error?: string; detail?: string }): string {
   switch (data?.code) {

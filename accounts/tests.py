@@ -810,7 +810,9 @@ class VideoUploadValidationTests(TestCase):
         # Gerçek MAX_VIDEO_UPLOAD_BYTES (100MB) kadar veri oluşturmak testi
         # gereksiz yavaşlatır/bellek tüketir; sınırı testte küçültüp aynı
         # kod yolunu (boyut kontrolü) doğruluyoruz.
-        with patch('accounts.views.MAX_VIDEO_UPLOAD_BYTES', 10):
+        # Sabiti okuyan modülü hedefle (accounts.views paketindeki bir
+        # yeniden-export'u patch'lemek _validate_video_file'ı etkilemez).
+        with patch('accounts.views.content.MAX_VIDEO_UPLOAD_BYTES', 10):
             oversized = SimpleUploadedFile('huge.mp4', b'0' * 20, content_type='video/mp4')
             res = self.admin_client.post('/api/contents/add/', {
                 'subtopicId': self.subtopic.id,
@@ -1234,9 +1236,18 @@ class DeadCodeRegressionTests(TestCase):
     dashboard_view, debug print'ler) yeniden eklenmediğini doğrular.
     """
 
+    VIEWS_DIR = Path(__file__).resolve().parent / 'views'
+
     def _views_source(self) -> str:
-        views_path = Path(__file__).resolve().parent / 'views.py'
-        return views_path.read_text(encoding='utf-8')
+        # views/ paketindeki tüm modüller (eski tek views.py'nin karşılığı).
+        files = sorted(self.VIEWS_DIR.glob('*.py'))
+        self.assertGreater(len(files), 1, f'views paketi bulunamadı: {self.VIEWS_DIR}')
+        return '\n'.join(p.read_text(encoding='utf-8') for p in files)
+
+    def test_monolithic_views_module_is_not_reintroduced(self):
+        # accounts/views.py yeniden oluşturulursa Python views/ paketini
+        # seçer ve o dosya sessizce ölü kod olur.
+        self.assertFalse((self.VIEWS_DIR.parent / 'views.py').exists())
 
     def test_dead_viewsets_are_not_reintroduced(self):
         source = self._views_source()
@@ -1252,7 +1263,7 @@ class DeadCodeRegressionTests(TestCase):
 
     def test_no_debug_print_statements_in_views(self):
         source = self._views_source()
-        self.assertNotIn('print(', source, 'views.py içinde debug print() çağrısı bulundu.')
+        self.assertNotIn('print(', source, 'accounts/views/ içinde debug print() çağrısı bulundu.')
 
 
 class AdminReportPerformanceTests(TestCase):

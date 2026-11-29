@@ -4,7 +4,7 @@ from rest_framework.permissions import BasePermission, SAFE_METHODS
 # Bu sınıflar yalnızca global rol kontrolünü (request.user.role) merkezileştirir.
 # Kaynak sahipliği (ör. bir öğretmenin yalnızca kendi sınıfındaki öğrenciye
 # erişebilmesi) burada DEĞİL, ilgili view içindeki scoped queryset/filter
-# üzerinden sağlanmaya devam eder — bkz. accounts/views.py
+# üzerinden sağlanmaya devam eder — bkz. accounts/views/
 # api_student_detail_view (Classroom.teacher=request.user ile scoped queryset).
 
 

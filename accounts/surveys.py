@@ -1,6 +1,6 @@
 """Ön / Son anket sözleşmesi ve sunucu tarafı kuralları.
 
-Bu modül anket API'sinin (accounts/views.py) ve Django admin sıfırlama
+Bu modül anket API'sinin (accounts/views/surveys.py) ve Django admin sıfırlama
 işleminin (accounts/admin.py) TEK kural kaynağıdır.
 
 SÖZLEŞME: Soru metinleri ve seçenek etiketleri frontend'de
