@@ -22,11 +22,15 @@ export default function Register() {
 
   // Hata ve Yüklenme durumları
   const [error, setError] = useState("");
+  // Sunucunun parola politikası (Django AUTH_PASSWORD_VALIDATORS) hataları.
+  // Politika yalnızca backend'de tanımlıdır; burada tekrar kurulmaz.
+  const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setPasswordErrors([]);
 
     // 1. Şifreler eşleşiyor mu kontrolü
     if (formData.password !== formData.confirmPassword) {
@@ -68,8 +72,16 @@ export default function Register() {
         navigate("/login");
       } else {
         const data = await response.json();
-        // Backend'den gelen spesifik bir hata varsa onu göster
-        setError(data.error || "Kayıt olurken bir hata oluştu. Bu e-posta zaten kullanımda olabilir.");
+        const serverPasswordErrors = Array.isArray(data.password_errors)
+          ? data.password_errors.filter((m: unknown): m is string => typeof m === "string")
+          : [];
+        if (serverPasswordErrors.length > 0) {
+          setError("Şifre güvenlik gereksinimlerini karşılamıyor:");
+          setPasswordErrors(serverPasswordErrors);
+        } else {
+          // Backend'den gelen spesifik bir hata varsa onu göster
+          setError(data.error || "Kayıt olurken bir hata oluştu. Bu e-posta zaten kullanımda olabilir.");
+        }
       }
     } catch (err) {
       console.error(err);
@@ -113,9 +125,18 @@ export default function Register() {
               
               {/* Hata Mesajı */}
               {error && (
-                <div className="bg-red-50 text-red-600 p-3 rounded-lg flex items-center gap-2 text-sm">
-                  <AlertCircle className="size-4" />
-                  {error}
+                <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-lg text-sm">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="size-4 shrink-0" />
+                    {error}
+                  </div>
+                  {passwordErrors.length > 0 && (
+                    <ul className="mt-2 ml-6 list-disc space-y-1">
+                      {passwordErrors.map((msg) => (
+                        <li key={msg}>{msg}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface FinancialDetectiveGameProps {
@@ -67,12 +67,12 @@ const NEWS_DATA = [
     title: "Dijital Altın: Gercekten Altin Mi, Yoksa Dijital Hava Mi?",
     image: "/games/FinancialDetectiveGame/4.png",
     questions: [
-      { id: 'q1', text: "Haberde somut veri veya istatistik var mi?", expected: "Hayir" },
-      { id: 'q2', text: "Haberde uzman veya kurum kaynagi acikca belirtilmis mi?", expected: "Hayir" },
+      { id: 'q1', text: "Haberde somut veri veya istatistik var mi?", expected: "Hayır" },
+      { id: 'q2', text: "Haberde uzman veya kurum kaynagi acikca belirtilmis mi?", expected: "Hayır" },
       { id: 'q3', text: "Haber basligi abartili veya dikkat cekici sekilde kurgulanmis mi?", expected: "Evet" },
       { id: 'q4', text: "Haberde yatirim tavsiyesi niteliginde ifadeler var mi?", expected: "Evet" }
     ],
-    correctClass: "SUPHELI",
+    correctClass: "ŞÜPHELİ",
     feedback: "Haberde belirsiz kaynaklar kullanilmis, dogrulanabilir veri sunulmamis ve yatirim yonlendirmesi iceren ifadeler yer almistir. Bu nedenle icerik supheli olarak degerlendirilmelidir."
   },
   {
@@ -232,14 +232,22 @@ export default function FinancialDetectiveGame({ onComplete }: FinancialDetectiv
   const [lastAnswerCorrect, setLastAnswerCorrect] = useState<boolean | null>(null);
 
   const currentNews = NEWS_DATA[currentIndex];
-  const MAX_SCORE = NEWS_DATA.length * (4 * 10 + 20); // 200
+  const MAX_SCORE = NEWS_DATA.length * (4 * 10 + 20); // 300
 
   const handleStartAnalysis = () => {
     setCurrentAnswers([]);
     setStage('analyzing');
   };
 
+  // 400 ms'lik geri bildirim sırasında Evet/Hayır butonları ekranda kalıyor.
+  // Kilit olmadan hızlı çift tıklama aynı soruyu iki kez puanlayıp toplamı
+  // MAX_SCORE'un üstüne çıkarabiliyordu — sunucu böyle bir puanı artık
+  // reddettiği için (accounts/game_scoring.py) öğrencinin kaydı kaybolurdu.
+  const answerLockRef = useRef(false);
+
   const handleAnswerQuestion = (answer: string) => {
+    if (answerLockRef.current) return;
+    answerLockRef.current = true;
     const currentQ = currentNews.questions[currentQuestionIndex];
     const isCorrect = answer === currentQ.expected;
     setLastAnswerCorrect(isCorrect);
@@ -253,6 +261,7 @@ export default function FinancialDetectiveGame({ onComplete }: FinancialDetectiv
     }]);
 
     setTimeout(() => {
+      answerLockRef.current = false;
       setLastAnswerCorrect(null);
       if (currentQuestionIndex < currentNews.questions.length - 1) {
         setCurrentQuestionIndex(prev => prev + 1);

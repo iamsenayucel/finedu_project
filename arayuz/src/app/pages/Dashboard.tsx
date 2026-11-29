@@ -102,7 +102,10 @@ export default function Dashboard() {
           const postSurveyRes = await apiFetch(`${API_BASE_URL}/api/survey/post_survey/status/`);
           if (postSurveyRes.ok) {
             const postSurveyData = await postSurveyRes.json();
-            if (!postSurveyData.is_completed) {
+            // can_answer: erişim koşullarını backend belirler (ön anket +
+            // seviyeye ait tüm eğitimler); false ise yönlendirme yapılmaz —
+            // aksi halde PostSurvey geri yönlendirir ve döngü oluşur.
+            if (!postSurveyData.is_completed && postSurveyData.can_answer !== false) {
               navigate("/post-survey");
               return;
             }

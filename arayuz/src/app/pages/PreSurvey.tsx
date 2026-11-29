@@ -6,6 +6,7 @@ import { GraduationCap, ArrowRight, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PRE_SURVEY_QUESTIONS as QUESTIONS, PRE_SURVEY_SECTION_TITLES as SECTION_TITLES } from "../data/surveyQuestions";
 import { API_BASE_URL, apiFetch } from "../utils/api";
+import { NETWORK_ERROR_MESSAGE, readSurveyError } from "../utils/surveyApi";
 
 const API_BASE = API_BASE_URL;
 const SURVEY_TYPE = "pre_survey";
@@ -17,15 +18,20 @@ export default function PreSurvey() {
   const [showTransition, setShowTransition] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [isSaving, setIsSaving] = useState(false);
+  // Sunucuya kaydedilmekte olan seçim. Kayıt başarılı olana kadar cevap
+  // `answers` içine yazılmaz — başarısız kayıt seçilmiş gibi görünmez.
+  const [pendingOption, setPendingOption] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/status/`)
-      .then((res) => res.json())
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
       .then((data) => {
-        if (data.is_completed) {
+        if (data.is_completed || data.can_answer === false) {
           navigate("/dashboard");
           return;
         }
@@ -45,29 +51,38 @@ export default function PreSurvey() {
   const selectedOption = answers[question?.id];
   const isLastQuestion = currentIndex === QUESTIONS.length - 1;
 
+  const isSaving = pendingOption !== null;
+  const isBusy = isSaving || isFinishing;
+
   const handleSelect = async (optionKey: string) => {
-    if (isSaving) return;
-    setAnswers((prev) => ({ ...prev, [question.id]: optionKey }));
-    setIsSaving(true);
+    if (isBusy || selectedOption === optionKey) return;
+    const questionId = question.id;
+    setPendingOption(optionKey);
     setError("");
 
     try {
       const res = await apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/answer/`, {
         method: "POST",
-        body: JSON.stringify({ question_id: question.id, selected_option: optionKey }),
+        body: JSON.stringify({ question_id: questionId, selected_option: optionKey }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const { message } = await readSurveyError(res, "Cevabın kaydedilemedi. Lütfen tekrar dene.");
+        setError(message);
+        return;
+      }
+      setAnswers((prev) => ({ ...prev, [questionId]: optionKey }));
     } catch {
-      setError("Cevabın kaydedilemedi. Lütfen tekrar dene.");
+      setError(NETWORK_ERROR_MESSAGE);
     } finally {
-      setIsSaving(false);
+      setPendingOption(null);
     }
   };
 
   const handleNext = async () => {
-    if (!selectedOption) return;
+    if (!selectedOption || isBusy) return;
 
     if (!isLastQuestion) {
+      setError("");
       setCurrentIndex((i) => i + 1);
       return;
     }
@@ -78,10 +93,20 @@ export default function PreSurvey() {
       const res = await apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/complete/`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const { message, missingQuestions } = await readSurveyError(res, "Anket tamamlanamadı. Lütfen tekrar dene.");
+        // Sunucu eksik/geçersiz soruları bildirirse öğrenciyi ilkine götür.
+        const firstMissing = QUESTIONS.findIndex((q) => missingQuestions.includes(q.id));
+        setAnswers((previous) => Object.fromEntries(
+          Object.entries(previous).filter(([id]) => !missingQuestions.includes(id)),
+        ));
+        if (firstMissing !== -1) setCurrentIndex(firstMissing);
+        setError(message);
+        return;
+      }
       setShowTransition(true);
     } catch {
-      setError("Anket tamamlanamadı. Lütfen tekrar dene.");
+      setError(NETWORK_ERROR_MESSAGE);
     } finally {
       setIsFinishing(false);
     }
@@ -167,7 +192,7 @@ export default function PreSurvey() {
             </div>
 
             {error && (
-              <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-medium mb-4">
+              <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-medium mb-4">
                 {error}
               </div>
             )}
@@ -187,16 +212,22 @@ export default function PreSurvey() {
                 <div className="space-y-3">
                   {question.options.map((option) => {
                     const isSelected = selectedOption === option.key;
+                    const isPending = pendingOption === option.key;
                     return (
                       <button
                         key={option.key}
                         type="button"
                         onClick={() => handleSelect(option.key)}
-                        className={`w-full text-left p-4 rounded-xl border-2 transition-all duration-150 flex items-start gap-3 ${
+                        disabled={isBusy}
+                        aria-pressed={isSelected}
+                        aria-busy={isPending}
+                        className={`w-full text-left p-4 rounded-xl border-2 transition-all duration-150 flex items-start gap-3 disabled:cursor-not-allowed ${
                           isSelected
                             ? "border-primary bg-primary/5 shadow-sm"
-                            : "border-border bg-background hover:border-primary/40 hover:bg-muted/30"
-                        }`}
+                            : isPending
+                              ? "border-dashed border-primary/60 bg-background"
+                              : "border-border bg-background hover:border-primary/40 hover:bg-muted/30"
+                        } ${isBusy && !isPending ? "opacity-70" : ""}`}
                       >
                         <span
                           className={`flex-shrink-0 size-6 rounded-full border-2 flex items-center justify-center text-xs font-bold mt-0.5 ${
@@ -207,7 +238,12 @@ export default function PreSurvey() {
                         >
                           {option.key}
                         </span>
-                        <span className="text-sm text-foreground leading-snug">{option.label}</span>
+                        <span className="text-sm text-foreground leading-snug">
+                          {option.label}
+                          {isPending && (
+                            <span className="block text-xs text-muted-foreground mt-1">Kaydediliyor...</span>
+                          )}
+                        </span>
                       </button>
                     );
                   })}
@@ -219,10 +255,10 @@ export default function PreSurvey() {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={!selectedOption || isFinishing}
+                disabled={!selectedOption || isBusy}
                 onClick={handleNext}
               >
-                {isLastQuestion ? (isFinishing ? "Kaydediliyor..." : "Anketi Tamamla") : "İleri"}
+                {isBusy ? "Kaydediliyor..." : isLastQuestion ? "Anketi Tamamla" : "İleri"}
                 <ArrowRight className="size-5 ml-2" />
               </Button>
             </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect, Fragment } from "react";
 import { useNavigate } from "react-router";
 import { getCached, setCached } from "../utils/apiCache";
-import { API_BASE_URL, getAuthToken, clearSession, apiFetch } from "../utils/api";
+import { API_BASE_URL, getAuthToken, clearSession, apiFetch, handleUnauthorized } from "../utils/api";
 import { Navbar } from "../components/Navbar";
 import { Card, CardBody } from "../components/Card";
 import { Button } from "../components/Button";
@@ -378,9 +378,12 @@ export default function AdminPanel() {
             if (event.lengthComputable) setUploadProgress(Math.round((event.loaded * 100) / event.total));
           };
           xhr.onload = () => {
+            if (getAuthToken() !== token) {
+              reject("Oturum değişti.");
+              return;
+            }
             if (xhr.status === 401) {
-              clearSession();
-              window.location.href = "/login";
+              handleUnauthorized(token);
               reject("Unauthorized");
               return;
             }

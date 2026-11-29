@@ -12,8 +12,17 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
+
+# Refuse test commands before database settings are evaluated. This guard must
+# run before production-like environment checks so it never opens that database.
+if any(arg == 'test' or arg.startswith('test:') for arg in sys.argv[1:]) and os.environ.get('DATABASE_URL'):
+    raise ImproperlyConfigured(
+        'Testler DATABASE_URL tanımlıyken çalıştırılamaz. Canlı veritabanı riski nedeniyle '
+        'DATABASE_URL değişkenini kaldırıp tekrar deneyin.'
+    )
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -175,10 +184,17 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
     'https://fineduakademi.com,https://www.fineduakademi.com',
 ).split(',')
 
+# Absolute lifetime, not inactivity timeout. Existing tokens use their creation date.
+try:
+    AUTH_TOKEN_TTL_SECONDS = int(os.environ.get('AUTH_TOKEN_TTL_SECONDS', '28800'))
+except ValueError as exc:
+    raise ImproperlyConfigured('AUTH_TOKEN_TTL_SECONDS pozitif bir tam sayı olmalıdır.') from exc
+if AUTH_TOKEN_TTL_SECONDS <= 0:
+    raise ImproperlyConfigured('AUTH_TOKEN_TTL_SECONDS pozitif bir tam sayı olmalıdır.')
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
+        'accounts.authentication.ExpiringTokenAuthentication',
     ],
     'DEFAULT_THROTTLE_RATES': {
         # Chatbot dış API'ye (OpenAI) senkron istek attığı için kullanıcı

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.urls import path, include
-from accounts.views import register_view, dashboard_view, login_view, logout_view, unit_detail_view, ThrottledObtainAuthToken
+from accounts.views import dashboard_view, login_view, logout_view, unit_detail_view, ThrottledObtainAuthToken
 from django.conf import settings
 from django.conf.urls.static import static
 
@@ -9,7 +9,11 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('accounts.urls')),
 
-    path('register/', register_view, name='register'),
+    # GÜVENLİK: Eski server-rendered '/register/' yolu (register_view +
+    # role alanını istemciden kabul eden CustomUserCreationForm) kaldırıldı —
+    # anonim kullanıcı bu yolla ADMIN hesabı oluşturabiliyordu. Herkese açık
+    # tek kayıt yolu /api/register/'dır (RegisterSerializer: yalnızca
+    # STUDENT/TEACHER). Geri eklemeyin; bkz. accounts.tests.LegacyRegisterRouteClosedTests.
     path('login/', login_view, name='login'),
     path('logout/', logout_view, name='logout'),
     path('dashboard/', dashboard_view, name='dashboard'),

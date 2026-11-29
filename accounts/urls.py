@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    api_logout_view,
     api_register_view,
     current_user_dashboard_api,
     user_progress_api,
@@ -35,6 +36,7 @@ from .views import (
 # Router ve ViewSet'leri tamamen sildik, çünkü kendi özel API'lerimizi kullanıyoruz.
 
 urlpatterns = [
+    path('logout/', api_logout_view, name='api_logout'),
     # --- TEMEL KULLANICI İŞLEMLERİ ---
     path('register/', api_register_view, name='api_register'), # 404 Hatasını çözen satır!
     path('me/', current_user_dashboard_api, name='api_me'),

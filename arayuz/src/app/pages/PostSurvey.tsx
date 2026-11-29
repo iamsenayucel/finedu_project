@@ -6,6 +6,8 @@ import { GraduationCap, ArrowRight, Trophy } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { POST_SURVEY_QUESTIONS as QUESTIONS, POST_SURVEY_SECTION_TITLES as SECTION_TITLES } from "../data/surveyQuestions";
 import { API_BASE_URL, apiFetch } from "../utils/api";
+import { NETWORK_ERROR_MESSAGE, readSurveyError } from "../utils/surveyApi";
+import { invalidateCache } from "../utils/apiCache";
 
 const API_BASE = API_BASE_URL;
 const SURVEY_TYPE = "post_survey";
@@ -20,31 +22,28 @@ export default function PostSurvey() {
   const [showTransition, setShowTransition] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [isSaving, setIsSaving] = useState(false);
+  // Sunucuya kaydedilmekte olan seçim. Kayıt başarılı olana kadar cevap
+  // `answers` içine yazılmaz — başarısız kayıt seçilmiş gibi görünmez.
+  const [pendingOption, setPendingOption] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const init = async () => {
       try {
-        // Öğrenci, zorunlu tüm eğitim içeriklerini tamamlamadan Son Anket'e erişemez.
-        const meRes = await apiFetch(`${API_BASE}/api/me/`);
-        const meData = await meRes.json();
-        if (meRes.ok && meData.user?.role === "STUDENT") {
-          const completed = meData.user.completed_count ?? 0;
-          const total = meData.user.total_content_count ?? 0;
-          if (total === 0 || completed < total) {
-            navigate("/dashboard");
-            return;
-          }
-        }
-
+        // Son ankete erişim koşulları (ön anket + seviyeye ait tüm eğitimler)
+        // backend'de uygulanır; status ucu sonucu `can_answer` /
+        // `blocked_reason` olarak bildirir. Buradaki yönlendirme yalnızca UX.
         const statusRes = await apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/status/`);
         const statusData = await statusRes.json();
         if (!statusRes.ok) throw new Error();
 
         if (statusData.is_completed) {
           navigate("/dashboard");
+          return;
+        }
+        if (statusData.can_answer === false) {
+          navigate(statusData.blocked_reason === "pre_survey_incomplete" ? "/pre-survey" : "/dashboard");
           return;
         }
         const savedAnswers: Record<string, string> = statusData.answers || {};
@@ -65,29 +64,38 @@ export default function PostSurvey() {
   const selectedOption = answers[question?.id];
   const isLastQuestion = currentIndex === QUESTIONS.length - 1;
 
+  const isSaving = pendingOption !== null;
+  const isBusy = isSaving || isFinishing;
+
   const handleSelect = async (optionKey: string) => {
-    if (isSaving) return;
-    setAnswers((prev) => ({ ...prev, [question.id]: optionKey }));
-    setIsSaving(true);
+    if (isBusy || selectedOption === optionKey) return;
+    const questionId = question.id;
+    setPendingOption(optionKey);
     setError("");
 
     try {
       const res = await apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/answer/`, {
         method: "POST",
-        body: JSON.stringify({ question_id: question.id, selected_option: optionKey }),
+        body: JSON.stringify({ question_id: questionId, selected_option: optionKey }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const { message } = await readSurveyError(res, "Cevabın kaydedilemedi. Lütfen tekrar dene.");
+        setError(message);
+        return;
+      }
+      setAnswers((prev) => ({ ...prev, [questionId]: optionKey }));
     } catch {
-      setError("Cevabın kaydedilemedi. Lütfen tekrar dene.");
+      setError(NETWORK_ERROR_MESSAGE);
     } finally {
-      setIsSaving(false);
+      setPendingOption(null);
     }
   };
 
   const handleNext = async () => {
-    if (!selectedOption) return;
+    if (!selectedOption || isBusy) return;
 
     if (!isLastQuestion) {
+      setError("");
       setCurrentIndex((i) => i + 1);
       return;
     }
@@ -98,10 +106,21 @@ export default function PostSurvey() {
       const res = await apiFetch(`${API_BASE}/api/survey/${SURVEY_TYPE}/complete/`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const { message, missingQuestions } = await readSurveyError(res, "Anket tamamlanamadı. Lütfen tekrar dene.");
+        // Sunucu eksik/geçersiz soruları bildirirse öğrenciyi ilkine götür.
+        const firstMissing = QUESTIONS.findIndex((q) => missingQuestions.includes(q.id));
+        setAnswers((previous) => Object.fromEntries(
+          Object.entries(previous).filter(([id]) => !missingQuestions.includes(id)),
+        ));
+        if (firstMissing !== -1) setCurrentIndex(firstMissing);
+        setError(message);
+        return;
+      }
+      invalidateCache("me");
       setShowTransition(true);
     } catch {
-      setError("Anket tamamlanamadı. Lütfen tekrar dene.");
+      setError(NETWORK_ERROR_MESSAGE);
     } finally {
       setIsFinishing(false);
     }
@@ -187,7 +206,7 @@ export default function PostSurvey() {
             </div>
 
             {error && (
-              <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-medium mb-4">
+              <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-medium mb-4">
                 {error}
               </div>
             )}
@@ -207,16 +226,22 @@ export default function PostSurvey() {
                 <div className="space-y-3">
                   {question.options.map((option) => {
                     const isSelected = selectedOption === option.key;
+                    const isPending = pendingOption === option.key;
                     return (
                       <button
                         key={option.key}
                         type="button"
                         onClick={() => handleSelect(option.key)}
-                        className={`w-full text-left p-4 rounded-xl border-2 transition-all duration-150 flex items-start gap-3 ${
+                        disabled={isBusy}
+                        aria-pressed={isSelected}
+                        aria-busy={isPending}
+                        className={`w-full text-left p-4 rounded-xl border-2 transition-all duration-150 flex items-start gap-3 disabled:cursor-not-allowed ${
                           isSelected
                             ? "border-primary bg-primary/5 shadow-sm"
-                            : "border-border bg-background hover:border-primary/40 hover:bg-muted/30"
-                        }`}
+                            : isPending
+                              ? "border-dashed border-primary/60 bg-background"
+                              : "border-border bg-background hover:border-primary/40 hover:bg-muted/30"
+                        } ${isBusy && !isPending ? "opacity-70" : ""}`}
                       >
                         <span
                           className={`flex-shrink-0 size-6 rounded-full border-2 flex items-center justify-center text-xs font-bold mt-0.5 ${
@@ -227,7 +252,12 @@ export default function PostSurvey() {
                         >
                           {option.key}
                         </span>
-                        <span className="text-sm text-foreground leading-snug">{option.label}</span>
+                        <span className="text-sm text-foreground leading-snug">
+                          {option.label}
+                          {isPending && (
+                            <span className="block text-xs text-muted-foreground mt-1">Kaydediliyor...</span>
+                          )}
+                        </span>
                       </button>
                     );
                   })}
@@ -239,10 +269,10 @@ export default function PostSurvey() {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={!selectedOption || isFinishing}
+                disabled={!selectedOption || isBusy}
                 onClick={handleNext}
               >
-                {isLastQuestion ? (isFinishing ? "Kaydediliyor..." : "Anketi Tamamla") : "İleri"}
+                {isBusy ? "Kaydediliyor..." : isLastQuestion ? "Anketi Tamamla" : "İleri"}
                 <ArrowRight className="size-5 ml-2" />
               </Button>
             </div>

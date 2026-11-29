@@ -7,8 +7,8 @@ describe("api.ts — shared origin + auth header helper (AŞAMA 2)", () => {
     localStorage.clear();
   });
 
-  it("API_BASE_URL is a non-empty https origin", () => {
-    expect(API_BASE_URL).toMatch(/^https:\/\//);
+  it("API_BASE_URL is a non-empty absolute origin", () => {
+    expect(API_BASE_URL).toMatch(/^https?:\/\//);
   });
 
   it("getAuthToken returns null when no token is stored", () => {
@@ -20,10 +20,8 @@ describe("api.ts — shared origin + auth header helper (AŞAMA 2)", () => {
     expect(getAuthToken()).toBe("abc123");
   });
 
-  it("authHeaders() without a token still builds an Authorization header (no crash on null)", () => {
-    // Register/Login sayfaları token yokken de bu fonksiyonu çağırabilir;
-    // template literal `Token ${null}` -> "Token null" üretmeli, undefined/throw değil.
-    expect(authHeaders()).toEqual({ Authorization: "Token null" });
+  it("authHeaders() omits Authorization when no token is stored", () => {
+    expect(authHeaders()).toEqual({});
   });
 
   it("authHeaders() includes the stored token and omits Content-Type by default", () => {
@@ -80,10 +78,9 @@ describe("apiFetch — merkezi 401 davranışı (AŞAMA 5)", () => {
     expect(res.ok).toBe(true);
     expect(await res.json()).toEqual({ hello: "world" });
     const [, options] = fetchMock.mock.calls[0];
-    expect((options as RequestInit).headers).toMatchObject({
-      Authorization: "Token good-token",
-      "Content-Type": "application/json",
-    });
+    const headers = new Headers((options as RequestInit).headers);
+    expect(headers.get("Authorization")).toBe("Token good-token");
+    expect(headers.get("Content-Type")).toBe("application/json");
   });
 
   it("on a 401 response, clears the token and the apiCache (does not leave a stale session)", async () => {

@@ -1,12 +1,7 @@
 import os
 import logging
-from django.shortcuts import render, redirect
-from django.contrib.auth import login
-from .forms import CustomUserCreationForm
-from django.shortcuts import render, redirect
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.forms import AuthenticationForm
-from .forms import CustomUserCreationForm
 from django.shortcuts import render, redirect, get_object_or_404
 from .models import (
     CustomUser, Unit, Subtopic, Content, UserProgress, Classroom, UserBadge,
@@ -17,16 +12,25 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle, AnonRateThrottle
 from rest_framework.authtoken.views import ObtainAuthToken
+from rest_framework.authtoken.models import Token
+from rest_framework.exceptions import AuthenticationFailed
+from .authentication import token_expires_at
 from .serializers import (
     UserSerializer, UnitSerializer, SupportOrganizationSerializer,
     StudentSupportPreferenceSerializer, RegisterSerializer,
     SubtopicCreateSerializer, ContentCreateSerializer, ContentUpdateSerializer,
-    ReorderSerializer,
+    ReorderSerializer, SurveyAnswerSerializer, SurveyResetSerializer,
+    ProgressCreateSerializer,
 )
-from .permissions import IsAdmin, IsTeacher, IsStudent
-from django.contrib.auth.hashers import make_password
+from .surveys import (
+    VALID_SURVEY_TYPES, SurveyRuleError, answer_block_reason, complete_survey,
+    completed_required_content_ids, required_content_ids, reset_survey, save_answer,
+    valid_answers,
+)
+from .permissions import IsAdmin, IsTeacher, IsStudent, ReadAuthenticatedWriteStudent
+from .game_scoring import get_max_score
 from rest_framework.permissions import AllowAny
-from django.db.models import Count, Sum, Avg, Q, Prefetch
+from django.db.models import Count, Sum, Avg, Q, Prefetch, F
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from datetime import timedelta
@@ -43,27 +47,42 @@ class LoginRateThrottle(AnonRateThrottle):
 
 
 class ThrottledObtainAuthToken(ObtainAuthToken):
-    # DRF'nin hazır obtain_auth_token view'ı class-based olduğu için
-    # @throttle_classes decorator'ı (function-based view'lar için) buraya
-    # uygulanamıyor; bu yüzden ince bir alt sınıf ile throttle_classes
-    # ekleniyor. Davranışın geri kalanı (kimlik doğrulama, token üretimi)
-    # ObtainAuthToken'dan değişmeden miras alınıyor.
+    # Validate credentials with DRF, then rotate the account token atomically.
     throttle_classes = [LoginRateThrottle]
+    # A stale Authorization header or Django session must not block a fresh login
+    # or bypass the anonymous IP throttle.
+    authentication_classes = []
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        authenticated = serializer.validated_data['user']
+        with transaction.atomic():
+            user = CustomUser.objects.select_for_update().get(pk=authenticated.pk)
+            if not user.is_active or user.password != authenticated.password:
+                raise AuthenticationFailed('Hesap bilgileri değişti. Lütfen yeniden giriş yapın.')
+            Token.objects.filter(user=user).delete()
+            token = Token.objects.create(user=user)
+        response = Response({'token': token.key, 'expires_at': token_expires_at(token).isoformat()})
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
-    # Yeni Kullanıcı Kayıt Sayfası
-def register_view(request):
-    if request.method == 'POST':
-        form = CustomUserCreationForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            # Kayıt başarılıysa kullanıcıyı otomatik içeri al ve dashboard'a yönlendir
-            login(request, user)
-            return redirect('dashboard')
-    else:
-        form = CustomUserCreationForm()
-    
-    return render(request, 'register.html', {'form': form})
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_logout_view(request):
+    # Lock the same row as login. An old request can never delete a new key.
+    with transaction.atomic():
+        CustomUser.objects.select_for_update().get(pk=request.user.pk)
+        Token.objects.filter(key=request.auth.key, user=request.user).delete()
+    response = Response(status=204)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+# Not: Eski server-rendered register_view (ve accounts/forms.py'deki role
+# kabul eden CustomUserCreationForm) güvenlik nedeniyle kaldırıldı —
+# herkese açık kayıt yalnızca api_register_view (/api/register/) üzerinden.
 
 # Kullanıcı Giriş Sayfası
 def login_view(request):
@@ -132,10 +151,12 @@ def current_user_dashboard_api(request):
     user_data['program_completed_at'] = user.program_completed_at.isoformat() if user.program_completed_at else None
 
     if user.role == 'STUDENT':
-        completed_count = UserProgress.objects.filter(student=user, is_completed=True).count()
-        total_count = Content.objects.filter(subtopic__unit__target_grade=user.grade_level).count()
-        user_data['completed_count'] = completed_count
-        user_data['total_content_count'] = total_count
+        # Yalnızca öğrencinin kendi seviyesine ait içerikler sayılır — başka
+        # seviyedeki ilerlemeler son anket koşulunu karşılamadığı gibi
+        # (bkz. accounts/surveys.py) buradaki sayaca da eklenmez.
+        required_ids = required_content_ids(user)
+        user_data['completed_count'] = len(completed_required_content_ids(user, required_ids))
+        user_data['total_content_count'] = len(required_ids)
 
     units = Unit.objects.filter(target_grade=user.grade_level).order_by('order', 'id').prefetch_related('subtopics__contents')
     units_data = UnitSerializer(units, many=True).data
@@ -145,71 +166,153 @@ def current_user_dashboard_api(request):
         'units': units_data
     })
 
+def _progress_error(status, code, message, **extra):
+    # /api/progress/ reddetme yanıtları: Türkçe 'error' (doğrudan kullanıcıya
+    # gösterilebilir) + makinece okunabilir 'code' (frontend ayrımı için).
+    return Response({'error': message, 'code': code, **extra}, status=status)
+
+
+def _ordered_unit_content_ids(unit_id):
+    # UnitDetail.tsx'teki kilit sırasının birebir aynısı: frontend
+    # /api/units/<id>/ yanıtındaki alt konuları (Subtopic.Meta.ordering =
+    # ['order', 'id']) ve her alt konunun içeriklerini (Content.Meta.ordering
+    # = ['order', 'id']) bu sırayla düzleştirip index N'yi N-1'e bağlıyor.
+    # Eşit 'order' değerlerinde id sırası belirleyici.
+    return list(
+        Content.objects.filter(subtopic__unit_id=unit_id)
+        .order_by('subtopic__order', 'subtopic__id', 'order', 'id')
+        .values_list('id', flat=True)
+    )
+
+
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([ReadAuthenticatedWriteStudent])
 def user_progress_api(request):
     if request.method == 'GET':
         # Öğrencinin tamamladığı içeriklerin detaylarını (Puanlarıyla birlikte) gönder
         progress_data = UserProgress.objects.filter(student=request.user, is_completed=True).values('content_id', 'score', 'content__title')
         return Response(list(progress_data))
-    
-    elif request.method == 'POST':
-        content_id = request.data.get('content_id')
-        new_score = request.data.get('score') # React'ten oyun puanı gelirse al
-        
-        try:
-            content = Content.objects.get(id=content_id)
-            unit = content.subtopic.unit
-            
-            # Öğrencinin bu içerikteki ilerlemesini bul veya yarat
-            progress, created = UserProgress.objects.get_or_create(
-                student=request.user,
-                content=content,
-                defaults={'is_completed': True, 'score': new_score}
-            )
-            
-            if not created:
-                progress.is_completed = True
-                progress.play_count += 1
-                # Puan sadece ilk oynayışta kaydedilir
-                if progress.score is None and new_score is not None:
-                    progress.score = new_score
-                progress.save()
-                
-            # --- ROZET KONTROL SİSTEMİ ---
-            # Bu üniteye ait TÜM içerikleri bul
-            unit_contents = Content.objects.filter(subtopic__unit=unit)
-            # Bu öğrencinin bu ünitede tamamladığı İÇERİKLERİ bul
-            completed_unit_contents = UserProgress.objects.filter(
-                student=request.user, 
-                content__in=unit_contents, 
-                is_completed=True
-            ).count()
-            
-            earned_new_badge = False
-            # Eğer ünitedeki içerik sayısı, öğrencinin tamamladıklarına eşitse (Ünite BİTTİYSE!)
-            if unit_contents.count() > 0 and completed_unit_contents == unit_contents.count():
-                # Öğrenciye bu rozeti ver (Eğer zaten yoksa)
-                badge, badge_created = UserBadge.objects.get_or_create(
-                    student=request.user,
-                    unit=unit
-                )
-                if badge_created:
-                    earned_new_badge = True
-                    
-            # Streak güncelle
-            if request.user.role == 'STUDENT':
-                request.user.update_streak()
 
-            return Response({
-                'status': 'success',
-                'content_id': content_id,
-                'earned_new_badge': earned_new_badge,
-                'streak_days': request.user.streak_days,
-            })
-            
-        except Content.DoesNotExist:
-            return Response({'error': 'İçerik bulunamadı.'}, status=404)
+    # --- POST: yalnızca STUDENT (ReadAuthenticatedWriteStudent) ---
+    # Kurallar (sırasıyla; ilk ihlal edilen kural yanıtı belirler ve HİÇBİR
+    # kayıt yazılmaz):
+    #   1) Gövde tipi/biçimi: content_id pozitif tam sayı, score yoksa/null
+    #      ya da negatif olmayan tam sayı (400).
+    #   2) İçerik var olmalı (404).
+    #   3) İçeriğin ünitesi öğrencinin grade_level'ı ile aynı olmalı (403).
+    #   4) Puan sözleşmesi: VIDEO puan alamaz; GAME puanı
+    #      0..GAME_MAX_SCORES[game_code] aralığında olmalı (400).
+    #   5) İlk tamamlamada ünite içi sıradaki bir önceki içerik tamamlanmış
+    #      olmalı (403). Zaten tamamlanmış içeriğin tekrarı bu kontrole
+    #      takılmaz (yeni kayıt oluşturmaz, yalnızca play_count artar).
+    #      Üniteler arası kilit YOK (frontend'de de yok).
+    serializer = ProgressCreateSerializer(data=request.data)
+    if not serializer.is_valid():
+        return _progress_error(
+            400, 'invalid_payload',
+            'Geçersiz ilerleme verisi: içerik kimliği ve puan tam sayı olmalıdır.',
+            fields=serializer.errors,
+        )
+    content_id = serializer.validated_data['content_id']
+    score = serializer.validated_data.get('score')
+
+    content = Content.objects.select_related('subtopic__unit').filter(pk=content_id).first()
+    if content is None:
+        return _progress_error(404, 'content_not_found', 'İçerik bulunamadı.')
+    unit = content.subtopic.unit
+
+    if not request.user.grade_level or unit.target_grade != request.user.grade_level:
+        return _progress_error(403, 'grade_mismatch', 'Bu içerik sınıf seviyene uygun değil.')
+
+    if score is not None:
+        if content.content_type != 'GAME':
+            return _progress_error(400, 'score_not_allowed', 'Video içerikleri puan kazandırmaz.')
+        max_score = get_max_score(content.game_code)
+        if max_score is None:
+            return _progress_error(400, 'game_not_scoreable', 'Bu oyun için puan kaydı tanımlı değil.')
+        if score > max_score:
+            return _progress_error(
+                400, 'score_out_of_range',
+                f'Bu oyunun puanı 0 ile {max_score} arasında olmalıdır.',
+                max_score=max_score,
+            )
+
+    with transaction.atomic():
+        # Öğrenci satırını kilitle: aynı öğrencinin eşzamanlı ilerleme
+        # istekleri (çift tıklama, iki sekme) sıra kontrolü, ilk-puan yazımı
+        # ve rozet sayımı boyunca sıraya girer (PostgreSQL). SQLite'ta
+        # select_for_update etkisizdir ama SQLite yazmaları zaten serileştirir.
+        student = CustomUser.objects.select_for_update().get(pk=request.user.pk)
+
+        ordered_ids = _ordered_unit_content_ids(unit.id)
+        progress = UserProgress.objects.filter(student=student, content=content).first()
+        already_completed = progress is not None and progress.is_completed
+
+        if not already_completed:
+            index = ordered_ids.index(content.id)
+            if index > 0:
+                previous_done = UserProgress.objects.filter(
+                    student=student, content_id=ordered_ids[index - 1], is_completed=True,
+                ).exists()
+                if not previous_done:
+                    return _progress_error(
+                        403, 'content_locked',
+                        'Bu içeriği tamamlamak için önce bir önceki içeriği tamamlamalısın.',
+                    )
+
+        first_completion = False
+        if progress is None:
+            try:
+                # İç atomic = savepoint: unique constraint ihlali dış
+                # transaction'ı bozmadan yakalanabilsin.
+                with transaction.atomic():
+                    progress = UserProgress.objects.create(
+                        student=student, content=content, is_completed=True, score=score,
+                    )
+                first_completion = True
+            except IntegrityError:
+                # Kilidin olmadığı bir backend'de eşzamanlı istek satırı
+                # bizden önce oluşturdu → bu istek bir tekrar sayılır.
+                progress = UserProgress.objects.get(student=student, content=content)
+                already_completed = progress.is_completed
+        elif not progress.is_completed:
+            # Satır var ama tamamlanmamış (API dışı oluşturulmuş olabilir):
+            # bu ilk tamamlamadır. Varsa mevcut puan korunur.
+            progress.is_completed = True
+            if progress.score is None:
+                progress.score = score
+            progress.save(update_fields=['is_completed', 'score'])
+            first_completion = True
+
+        if not first_completion:
+            # Tekrar oynama: puan ASLA değişmez (ilk puan korunur, None da
+            # olsa sonradan doldurulmaz). Sayaç DB seviyesinde atomik artırılır
+            # — read-modify-write yarışında artış kaybolmaz.
+            UserProgress.objects.filter(pk=progress.pk).update(play_count=F('play_count') + 1)
+
+        # --- ROZET: ünitedeki TÜM içerikler tamamlandıysa (bir kez) ---
+        earned_new_badge = False
+        if ordered_ids:
+            completed_in_unit = UserProgress.objects.filter(
+                student=student, content_id__in=ordered_ids, is_completed=True,
+            ).count()
+            if completed_in_unit == len(ordered_ids):
+                # Unique constraint + get_or_create (kendi savepoint'iyle)
+                # mükerrer rozeti engeller.
+                _, earned_new_badge = UserBadge.objects.get_or_create(student=student, unit=unit)
+
+        student.update_streak()
+        progress.refresh_from_db(fields=['score', 'play_count'])
+
+    return Response({
+        'status': 'success',
+        'content_id': content.id,
+        'first_completion': first_completion,
+        'score': progress.score,
+        'play_count': progress.play_count,
+        'earned_new_badge': earned_new_badge,
+        'streak_days': student.streak_days,
+    })
 
 
 @api_view(['GET', 'POST'])
@@ -428,21 +531,28 @@ def api_register_view(request):
     # ADMIN hesabı oluşturulamaz.
     serializer = RegisterSerializer(data=request.data)
     if not serializer.is_valid():
-        first_error = next(iter(serializer.errors.values()))[0]
-        return Response({'error': str(first_error)}, status=400)
+        errors = serializer.errors
+        first_field = next(iter(errors))
+        body = {'error': str(errors[first_field][0])}
+        # Parola hataları (settings.AUTH_PASSWORD_VALIDATORS ihlalleri dahil)
+        # tek tip döner: 'password_errors' listesi + okunabilir 'error' özeti.
+        # Ham parola hiçbir zaman yanıta yazılmaz.
+        if 'password' in errors:
+            password_errors = [str(m) for m in errors['password']]
+            body['password_errors'] = password_errors
+            if first_field == 'password':
+                body['error'] = ' '.join(password_errors)
+        return Response(body, status=400)
 
     validated = serializer.validated_data
     try:
-        # Yeni kullanıcıyı veritabanına güvenli şifreleme (make_password) ile ekliyoruz
-        user = CustomUser.objects.create(
-            username=validated['email'], # Kullanıcı adını e-posta olarak ayarlıyoruz
-            email=validated['email'],
-            first_name=validated.get('first_name', ''),
-            last_name=validated.get('last_name', ''),
-            password=make_password(validated['password']), # Şifreyi kriptoluyoruz
-            role=validated['role'],
-            grade_level=validated.get('grade_level'),
-        )
+        # Serializer'ın parola politikasına karşı doğruladığı, yalnızca izin
+        # verilen alanlardan kurulmuş kaydedilmemiş kullanıcı nesnesi.
+        # set_password Django'nun yapılandırılmış hasher'ıyla hash'ler.
+        user = validated['user']
+        user.set_password(validated['password'])
+        with transaction.atomic():
+            user.save()
         return Response({'message': 'Kullanıcı başarıyla oluşturuldu!', 'user_id': user.id}, status=201)
     except Exception:
         # Örn. e-posta zaten kayıtlıysa (username=email üzerinden unique
@@ -586,8 +696,9 @@ def api_analytics_view(request):
 @permission_classes([IsAuthenticated])
 def api_profile_view(request):
     user = request.user
-    completed_count = UserProgress.objects.filter(student=user, is_completed=True).count()
-    total_count = Content.objects.filter(subtopic__unit__target_grade=user.grade_level).count()
+    required_ids = required_content_ids(user)
+    completed_count = len(completed_required_content_ids(user, required_ids))
+    total_count = len(required_ids)
     completed_units = 0
     completed_content_ids = set(UserProgress.objects.filter(student=user, is_completed=True).values_list('content_id', flat=True))
     units = Unit.objects.filter(target_grade=user.grade_level).prefetch_related('subtopics__contents')
@@ -819,85 +930,76 @@ def api_health_view(request):
 
 
 # --- ÖN ANKET / SON ANKET API'LERİ ---
+# Kurallar (sözleşme, uygunluk, kilitleme, sıfırlama) accounts/surveys.py'de;
+# Django admin sıfırlaması da aynı fonksiyonu kullanır.
 
-VALID_SURVEY_TYPES = {choice[0] for choice in SurveyResponse.SURVEY_TYPE_CHOICES}
-PRE_SURVEY_QUESTION_COUNT = 12
-POST_SURVEY_QUESTION_COUNT = 12
-SURVEY_QUESTION_COUNTS = {
-    'pre_survey': PRE_SURVEY_QUESTION_COUNT,
-    'post_survey': POST_SURVEY_QUESTION_COUNT,
-}
+def _survey_error(exc):
+    return Response(exc.as_response_data(), status=exc.status)
+
+
+def _invalid_survey_type_response():
+    return Response({'error': 'Geçersiz anket tipi.', 'code': 'invalid_survey_type'}, status=400)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def api_survey_status_view(request, survey_type):
     if survey_type not in VALID_SURVEY_TYPES:
-        return Response({'error': 'Geçersiz anket tipi.'}, status=400)
+        return _invalid_survey_type_response()
 
     status_obj = SurveyStatus.objects.filter(student=request.user, survey_type=survey_type).first()
-    answers = SurveyResponse.objects.filter(student=request.user, survey_type=survey_type).values('question_id', 'selected_option')
-    answers_map = {a['question_id']: a['selected_option'] for a in answers}
+    is_completed = bool(status_obj and status_obj.is_completed)
+    block = None if is_completed else answer_block_reason(request.user, survey_type)
 
     return Response({
         'survey_type': survey_type,
-        'is_completed': status_obj.is_completed if status_obj else False,
+        'is_completed': is_completed,
         'completed_at': status_obj.completed_at.isoformat() if status_obj and status_obj.completed_at else None,
-        'answers': answers_map,
+        # Yalnızca sözleşmeye uyan cevaplar döner; uyumsuz eski kayıtlar
+        # silinmez ama "cevaplanmış" gibi de gösterilmez.
+        'answers': valid_answers(request.user, survey_type),
+        'can_answer': not is_completed and block is None,
+        'blocked_reason': block.code if block else None,
     })
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsStudent])
 def api_survey_answer_view(request, survey_type):
     if survey_type not in VALID_SURVEY_TYPES:
-        return Response({'error': 'Geçersiz anket tipi.'}, status=400)
+        return _invalid_survey_type_response()
 
-    status_obj = SurveyStatus.objects.filter(student=request.user, survey_type=survey_type).first()
-    if status_obj and status_obj.is_completed:
-        return Response({'error': 'Bu anket zaten tamamlandı, cevaplar değiştirilemez.'}, status=400)
+    serializer = SurveyAnswerSerializer(data=request.data, context={'survey_type': survey_type})
+    if not serializer.is_valid():
+        return Response(
+            {'error': 'Geçersiz cevap.', 'code': 'invalid_answer', 'details': serializer.errors},
+            status=400,
+        )
 
-    question_id = request.data.get('question_id')
-    selected_option = request.data.get('selected_option')
-    if not question_id or not selected_option:
-        return Response({'error': 'question_id ve selected_option zorunludur.'}, status=400)
-
-    SurveyResponse.objects.update_or_create(
-        student=request.user,
-        survey_type=survey_type,
-        question_id=question_id,
-        defaults={'selected_option': selected_option},
-    )
+    question_id = serializer.validated_data['question_id']
+    selected_option = serializer.validated_data['selected_option']
+    try:
+        save_answer(request.user, survey_type, question_id, selected_option)
+    except SurveyRuleError as exc:
+        return _survey_error(exc)
     return Response({'status': 'saved', 'question_id': question_id, 'selected_option': selected_option})
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsStudent])
 def api_survey_complete_view(request, survey_type):
     if survey_type not in VALID_SURVEY_TYPES:
-        return Response({'error': 'Geçersiz anket tipi.'}, status=400)
+        return _invalid_survey_type_response()
 
-    status_obj, _ = SurveyStatus.objects.get_or_create(student=request.user, survey_type=survey_type)
-    if status_obj.is_completed:
-        return Response({'status': 'already_completed'})
+    try:
+        status_obj, newly_completed = complete_survey(request.user, survey_type)
+    except SurveyRuleError as exc:
+        return _survey_error(exc)
 
-    answered_count = SurveyResponse.objects.filter(student=request.user, survey_type=survey_type).count()
-    required_count = SURVEY_QUESTION_COUNTS.get(survey_type)
-    if required_count is not None and answered_count < required_count:
-        return Response({'error': 'Tüm sorular cevaplanmadan anket tamamlanamaz.'}, status=400)
-
-    status_obj.is_completed = True
-    status_obj.completed_at = timezone.now()
-    status_obj.save()
-
-    # Son Anket (post_survey) tamamlandığında, öğrencinin FinEdu programını
-    # bitirdiğini sistemde kalıcı olarak kaydet (gelecekteki ön/son anket
-    # karşılaştırma ve gelişim analizleri için).
-    if survey_type == 'post_survey' and not request.user.program_completed_at:
-        request.user.program_completed_at = timezone.now()
-        request.user.save(update_fields=['program_completed_at'])
-
-    return Response({'status': 'completed'})
+    return Response({
+        'status': 'completed' if newly_completed else 'already_completed',
+        'completed_at': status_obj.completed_at.isoformat() if status_obj.completed_at else None,
+    })
 
 
 @api_view(['POST'])
@@ -906,16 +1008,20 @@ def api_survey_reset_view(request, survey_type):
     # Yalnızca sistem yöneticileri, test/gerekli durumlarda bir öğrencinin anket
     # sonuçlarını sıfırlayabilir (öğrenci kendi sonucunu asla değiştiremez).
     if survey_type not in VALID_SURVEY_TYPES:
-        return Response({'error': 'Geçersiz anket tipi.'}, status=400)
+        return _invalid_survey_type_response()
 
-    student = get_object_or_404(CustomUser, id=request.data.get('student_id'))
-    SurveyResponse.objects.filter(student=student, survey_type=survey_type).delete()
-    SurveyStatus.objects.filter(student=student, survey_type=survey_type).delete()
+    serializer = SurveyResetSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(
+            {'error': 'Geçersiz istek.', 'code': 'invalid_request', 'details': serializer.errors},
+            status=400,
+        )
 
-    if survey_type == 'post_survey' and student.program_completed_at:
-        student.program_completed_at = None
-        student.save(update_fields=['program_completed_at'])
-
+    student = get_object_or_404(CustomUser, id=serializer.validated_data['student_id'], role='STUDENT')
+    try:
+        reset_survey(student, survey_type)
+    except SurveyRuleError as exc:
+        return _survey_error(exc)
     return Response({'status': 'reset'})
 
 

@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
 # Bu sınıflar yalnızca global rol kontrolünü (request.user.role) merkezileştirir.
@@ -27,3 +27,17 @@ class IsStudent(BasePermission):
 
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.role == 'STUDENT')
+
+
+class ReadAuthenticatedWriteStudent(BasePermission):
+    """Okuma (GET/HEAD/OPTIONS): kimliği doğrulanmış herkes.
+    Yazma: yalnızca STUDENT. Kaynak sahipliği view içinde
+    (student=request.user ile) sağlanır."""
+    message = 'Yalnızca öğrenciler ilerleme kaydedebilir.'
+
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if request.method in SAFE_METHODS:
+            return True
+        return request.user.role == 'STUDENT'

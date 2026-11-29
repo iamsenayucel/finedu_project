@@ -7,10 +7,10 @@ import { invalidateCache } from "./apiCache";
 // Backend origin secret değildir (bkz. CLAUDE.md), bu yüzden build-time env
 // değişkeni olarak taşınması güvenlik riski oluşturmaz — yalnızca farklı
 // ortamlar (lokal backend, staging vb.) için override edilebilirliği sağlar.
-// VITE_API_BASE_URL tanımlı değilse mevcut production adresine sessizce
-// düşülür — bu, bugüne kadarki gerçek deploy davranışıyla birebir aynıdır.
+// VITE_API_BASE_URL tanımlı değilse yerel backend'e bağlanır. Canlı Vercel
+// ortamında VITE_API_BASE_URL açıkça mevcut Render backend adresine ayarlanır.
 export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "https://finedu-project.onrender.com";
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000";
 
 // Bilinen tüm sayfalar bugün token'ı localStorage["token"] altında okuyor;
 // bu format/konum değişmiyor, yalnızca tekrar eden okuma tek yere toplanıyor.
@@ -26,17 +26,35 @@ export function getAuthToken(): string | null {
 // görünmüyordu). setAuthToken + onAuthChange bu event'i merkezileştirir.
 const AUTH_CHANGE_EVENT = "finedu:auth-changed";
 
-export function setAuthToken(token: string): void {
+function clearPrivateState(): void {
+  invalidateCache();
+  localStorage.removeItem("fch_exam_session_v1");
+  localStorage.removeItem("finedu_credit_cost_analysis_v1");
+}
+
+export function setAuthToken(token: string, expiresAt?: string): void {
+  clearPrivateState();
+  if (expiresAt && Number.isFinite(Date.parse(expiresAt))) {
+    localStorage.setItem("token_expires_at", expiresAt);
+  } else {
+    localStorage.removeItem("token_expires_at");
+  }
   localStorage.setItem("token", token);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
 export function onAuthChange(callback: () => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea && event.storageArea !== localStorage) return;
+    if (event.key !== "token" && event.key !== null) return;
+    invalidateCache();
+    callback();
+  };
   window.addEventListener(AUTH_CHANGE_EVENT, callback);
-  window.addEventListener("storage", callback); // diğer sekmelerdeki login/logout
+  window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener(AUTH_CHANGE_EVENT, callback);
-    window.removeEventListener("storage", callback);
+    window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -44,7 +62,7 @@ export function onAuthChange(callback: () => void): () => void {
 // eklenen varyantla birebir aynı header seti üretilir.
 export function authHeaders(includeJson = false): Record<string, string> {
   const headers: Record<string, string> = {
-    Authorization: `Token ${getAuthToken()}`,
+    ...(getAuthToken() ? { Authorization: `Token ${getAuthToken()}` } : {}),
   };
   if (includeJson) {
     headers["Content-Type"] = "application/json";
@@ -57,9 +75,40 @@ export function authHeaders(includeJson = false): Record<string, string> {
 // devam eder; apiCache silinmezse bir sonraki kullanıcı önceki kullanıcının
 // /api/me/ verisini (rol, isim, rozetler) görebilir (AŞAMA 5, user isolation).
 export function clearSession(): void {
+  localStorage.removeItem("token_expires_at");
   localStorage.removeItem("token");
-  invalidateCache();
+  clearPrivateState();
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+}
+
+export function handleUnauthorized(token: string | null): void {
+  if (getAuthToken() !== token) return;
+  clearSession();
+  if (window.location.pathname !== "/login") window.location.href = "/login";
+}
+
+// A failed server revocation is not reported as a successful logout. The user
+// can retry; a subsequent 401 also confirms that the credential is unusable.
+export async function logoutSession(): Promise<boolean> {
+  const token = getAuthToken();
+  if (token) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/logout/`, {
+        method: "POST", headers: { Authorization: `Token ${token}` }, signal: controller.signal,
+      });
+      if (!response.ok && response.status !== 401) throw new Error("Logout failed");
+    } catch {
+      if (getAuthToken() !== token) return false;
+      throw new Error("Çıkış tamamlanamadı. Bağlantını kontrol edip tekrar dene.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  if (getAuthToken() !== token) return false;
+  clearSession();
+  return true;
 }
 
 // Merkezi 401 davranışı: AŞAMA 5 öncesinde her sayfa kendi fetch'ini yapıyor,
@@ -72,18 +121,17 @@ export function clearSession(): void {
 // gerektirmeyen public uçlar apiFetch üzerinden ÇAĞRILMAMALI — aksi halde bir
 // login hatası yanlışlıkla global logout/redirect tetikler (AŞAMA 5 madde 19).
 export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...authHeaders(true),
-    ...(options.headers as Record<string, string> | undefined),
-  };
+  const token = getAuthToken();
+  const headers = new Headers(authHeaders(true));
+  new Headers(options.headers).forEach((value, name) => headers.set(name, value));
 
   const response = await fetch(url, { ...options, headers });
 
+  // Discard both successful and failed responses belonging to another session.
+  if (getAuthToken() !== token) throw new DOMException("Oturum değişti.", "AbortError");
+
   if (response.status === 401) {
-    clearSession();
-    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-      window.location.href = "/login";
-    }
+    handleUnauthorized(token);
   }
 
   return response;

@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
-import { getCached, setCached } from "../utils/apiCache";
+import { getCached, setCached, invalidateCache } from "../utils/apiCache";
 import { API_BASE_URL, apiFetch, clearSession } from "../utils/api";
 import { Navbar } from "../components/Navbar";
 import { Card, CardHeader, CardBody } from "../components/Card";
@@ -24,6 +24,33 @@ const getEmbedUrl = (url: string) => {
   return `https://www.youtube.com/embed/${videoId}?autoplay=1`;
 };
 
+type ProgressNotice = {
+  msg: string;
+  kind: "success" | "badge" | "error";
+  retry?: () => void;
+};
+
+// /api/progress/ POST reddi → öğrenciye gösterilecek Türkçe mesaj.
+// Backend 'code' alanı (accounts/views.py user_progress_api) birincil
+// kaynak; tanınmayan durumlarda backend'in kendi (Türkçe) mesajına düşülür.
+function progressErrorMessage(status: number, data: { code?: string; error?: string; detail?: string }): string {
+  switch (data?.code) {
+    case "content_locked":
+      return "Bu içeriği kaydetmek için önce bir önceki içeriği tamamlamalısın.";
+    case "grade_mismatch":
+      return "Bu içerik sınıf seviyene uygun olmadığı için ilerlemen kaydedilemedi.";
+    case "score_out_of_range":
+    case "score_not_allowed":
+    case "game_not_scoreable":
+    case "invalid_payload":
+      return "Sonucun geçersiz olduğu için kaydedilemedi. Lütfen içeriği yeniden tamamlamayı dene.";
+    case "content_not_found":
+      return "İçerik bulunamadı; ilerlemen kaydedilemedi.";
+  }
+  if (status >= 500) return "Sunucuda bir sorun oluştu; ilerlemen kaydedilemedi. Lütfen tekrar dene.";
+  return data?.error || data?.detail || "İlerlemen kaydedilemedi. Lütfen tekrar dene.";
+}
+
 export default function UnitDetail() {
   const navigate = useNavigate();
   const { unitId } = useParams();
@@ -35,7 +62,13 @@ export default function UnitDetail() {
   
   const [activeContent, setActiveContent] = useState<any>(null);
   const [isCompleting, setIsCompleting] = useState(false);
-  const [notification, setNotification] = useState<{ msg: string; badge: boolean } | null>(null);
+  const [notification, setNotification] = useState<ProgressNotice | null>(null);
+  const savingIdsRef = useRef<Set<number>>(new Set());
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -86,48 +119,102 @@ export default function UnitDetail() {
     navigate("/login");
   };
 
-  // ÇÖZÜM 2: PUAN SIFIR KALMASI SORUNU ÇÖZÜLDÜ!
-  // Artık fonksiyona puan da gelebilir, gelirse backend'e gönderiyoruz.
+  const showNotification = (next: ProgressNotice, autoHideMs?: number) => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    setNotification(next);
+    if (autoHideMs) hideTimerRef.current = setTimeout(() => setNotification(null), autoHideMs);
+  };
+
+  // İçerik yalnızca backend kaydı BAŞARILI olursa tamamlanmış sayılır.
+  // Önceden hata/bağlantı kopması durumunda da completedIds'e ekleniyordu;
+  // bu, kaydedilmemiş bir içeriği tamamlanmış gösterip sonrakinin kilidini
+  // (yalnızca arayüzde) açıyordu — backend artık bu sırayı reddediyor.
   const markAsCompleted = async (contentId: number, score?: number) => {
-    // Zaten tamamlanmışsa tekrar işlem yapma
-    if (completedIds.includes(contentId)) return;
-    
+    // Zaten tamamlanmışsa (tekrar oynama/izleme) ya da aynı içerik için bir
+    // kayıt isteği hâlâ sürüyorsa tekrar gönderme.
+    if (completedIds.includes(contentId) || savingIdsRef.current.has(contentId)) return;
+    savingIdsRef.current.add(contentId);
     setIsCompleting(true);
-    
+
+    const retry = () => {
+      setNotification(null);
+      void markAsCompleted(contentId, score);
+    };
+
     try {
-      const payload: any = { content_id: contentId };
-      // Puan varsa payload'a ekle!
-      if (score !== undefined) {
-         payload.score = score;
-      }
+      const payload: { content_id: number; score?: number } = { content_id: contentId };
+      if (score !== undefined) payload.score = score;
 
       const res = await apiFetch(`${API_BASE_URL}/api/progress/`, {
         method: "POST",
-        body: JSON.stringify(payload) // Artık sadece ID değil, gerekiyorsa puanı da yolluyoruz!
+        body: JSON.stringify(payload),
       });
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setCompletedIds(prev => [...prev, contentId]);
+        // Dashboard must re-fetch counts, score and badges after completion.
+        invalidateCache("me");
+        setCompletedIds(prev => (prev.includes(contentId) ? prev : [...prev, contentId]));
         if (data.earned_new_badge) {
-          setNotification({ msg: "🏆 Yeni Rozet Kazandın! Bu üniteyi başarıyla tamamladın.", badge: true });
-          setTimeout(() => setNotification(null), 5000);
+          showNotification({ msg: "🏆 Yeni Rozet Kazandın! Bu üniteyi başarıyla tamamladın.", kind: "badge" }, 5000);
         } else {
-          setNotification({ msg: "✅ İçerik tamamlandı!", badge: false });
-          setTimeout(() => setNotification(null), 2500);
+          showNotification({ msg: "✅ İçerik tamamlandı!", kind: "success" }, 2500);
         }
-      } else {
-        const errorData = await res.json().catch(() => ({}));
-        console.error("Backend Kayıt Hatası:", errorData);
-        setCompletedIds(prev => [...prev, contentId]);
+      } else if (res.status !== 401) {
+        // 401: apiFetch oturumu zaten kapatıp /login'e yönlendiriyor.
+        console.error("Backend Kayıt Hatası:", data);
+        showNotification({
+          msg: progressErrorMessage(res.status, data),
+          kind: "error",
+          // 4xx doğrulama hataları tekrar denemekle düzelmez; yalnızca sunucu hatası.
+          retry: res.status >= 500 ? retry : undefined,
+        });
       }
     } catch (error) {
       console.error("Bağlantı koptu", error);
-      setCompletedIds(prev => [...prev, contentId]);
+      showNotification({
+        msg: "Bağlantı sorunu nedeniyle ilerlemen kaydedilemedi. İnternet bağlantını kontrol edip tekrar dene.",
+        kind: "error",
+        retry,
+      });
     } finally {
+      savingIdsRef.current.delete(contentId);
       setIsCompleting(false);
     }
   };
+
+  const notificationBanner = (
+    <AnimatePresence>
+      {notification && (
+        <motion.div
+          role={notification.kind === "error" ? "alert" : "status"}
+          initial={{ opacity: 0, y: -50 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -50 }}
+          className={`fixed top-6 right-6 left-6 sm:left-auto sm:max-w-md z-[60] px-5 py-3 rounded-xl shadow-lg text-white font-semibold text-sm ${
+            notification.kind === "badge" ? "bg-yellow-500" : notification.kind === "error" ? "bg-red-600" : "bg-green-600"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex-1">{notification.msg}</span>
+            {notification.kind === "error" && (
+              <button onClick={() => setNotification(null)} aria-label="Bildirimi kapat" className="shrink-0 opacity-80 hover:opacity-100">
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {notification.retry && (
+            <button
+              onClick={notification.retry}
+              className="mt-2 px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold"
+            >
+              Tekrar Dene
+            </button>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   if (isLoading) {
     return (
@@ -153,14 +240,18 @@ export default function UnitDetail() {
   // SEÇİLEN İÇERİK BİR OYUN İSE, EKRANI TAMAMEN OYUNA ÇEVİRİYORUZ
   if (activeContent && activeContent.content_type === "GAME") {
     return (
-      <GameContainer
-        gameCode={activeContent.game_code}
-        onComplete={(score: number) => {
-          // ÇÖZÜM 2'NİN DEVAMI: Oyun bittiğinde, oyundan dönen puanı markAsCompleted'e iletiyoruz!
-          markAsCompleted(activeContent.id, score);
-        }}
-        onBack={() => setActiveContent(null)} 
-      />
+      <>
+        <GameContainer
+          gameCode={activeContent.game_code}
+          onComplete={(score: number) => {
+            // Oyun bittiğinde, oyundan dönen puanı markAsCompleted'e iletiyoruz.
+            markAsCompleted(activeContent.id, score);
+          }}
+          onBack={() => setActiveContent(null)}
+        />
+        {/* Oyun ekranı tam sayfa olduğu için kayıt sonucu burada da gösterilmeli. */}
+        {notificationBanner}
+      </>
     );
   }
 
@@ -243,19 +334,8 @@ export default function UnitDetail() {
         </div>
       </div>
 
-      {/* BİLDİRİM BANNER */}
-      <AnimatePresence>
-        {notification && (
-          <motion.div
-            initial={{ opacity: 0, y: -50 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -50 }}
-            className={`fixed top-6 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-white font-semibold text-sm ${notification.badge ? 'bg-yellow-500' : 'bg-green-600'}`}
-          >
-            {notification.msg}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* BİLDİRİM BANNER (video modalının da üstünde: z-[60]) */}
+      {notificationBanner}
 
       {/* VİDEO MODALI */}
       <AnimatePresence>

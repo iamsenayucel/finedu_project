@@ -260,6 +260,329 @@ class RegistrationPrivilegeEscalationTests(TestCase):
         self.assertFalse(user.is_superuser)
 
 
+class LegacyRegisterRouteClosedTests(TestCase):
+    """Eski Django kayıt yolu (/register/ -> register_view ->
+    CustomUserCreationForm) üzerinden ADMIN hesabı oluşturulabiliyordu: form
+    'role' alanını istemciden kabul ediyordu ve CSRF açıkken bile anonim
+    kullanıcı ADMIN olup IsAdmin korumalı API'lere erişebiliyordu.
+
+    Invariant: herkese açık tek kayıt yolu /api/register/'dır (RegisterSerializer,
+    yalnızca STUDENT/TEACHER). Eski yol kapalıdır ve hiçbir payload ile
+    kullanıcı oluşturamaz.
+    """
+
+    ADMIN_PAYLOAD = {
+        'username': 'legacy_attacker',
+        'email': 'legacy_attacker@example.com',
+        'first_name': 'Legacy',
+        'last_name': 'Attacker',
+        'role': 'ADMIN',
+        'grade_level': '',
+        'password1': 'Str0ng-Legacy-Pass!',
+        'password2': 'Str0ng-Legacy-Pass!',
+        'is_staff': 'on',
+        'is_superuser': 'on',
+    }
+
+    def _assert_no_user_created(self):
+        self.assertFalse(CustomUser.objects.filter(username='legacy_attacker').exists())
+        self.assertFalse(CustomUser.objects.filter(email='legacy_attacker@example.com').exists())
+        self.assertEqual(CustomUser.objects.filter(role='ADMIN').count(), 0)
+        self.assertEqual(CustomUser.objects.filter(is_staff=True).count(), 0)
+        self.assertEqual(CustomUser.objects.filter(is_superuser=True).count(), 0)
+
+    def test_legacy_register_url_does_not_resolve(self):
+        from django.urls import Resolver404, resolve
+        with self.assertRaises(Resolver404):
+            resolve('/register/')
+
+    def test_legacy_register_post_with_admin_role_creates_nothing(self):
+        # Varsayılan test Client CSRF kontrolünü atlar — yani bu, CSRF'den
+        # bağımsız olarak yolun kendisinin kapalı olduğunu doğrular.
+        from django.test import Client
+        res = Client().post('/register/', self.ADMIN_PAYLOAD)
+        self.assertEqual(res.status_code, 404)
+        self._assert_no_user_created()
+
+    def test_legacy_register_post_with_csrf_enforced_creates_nothing(self):
+        # Açık CSRF kontrolü açıkken de doğrulanmıştı: geçerli bir CSRF
+        # token'ı ile bile yol artık kullanıcı oluşturmamalı.
+        from django.middleware.csrf import _get_new_csrf_string
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        token = _get_new_csrf_string()
+        client.cookies['csrftoken'] = token
+        res = client.post('/register/', {**self.ADMIN_PAYLOAD, 'csrfmiddlewaretoken': token})
+        self.assertEqual(res.status_code, 404)
+        self._assert_no_user_created()
+
+    def test_legacy_register_get_is_not_served(self):
+        from django.test import Client
+        self.assertEqual(Client().get('/register/').status_code, 404)
+
+    def test_legacy_register_view_and_role_accepting_form_are_removed(self):
+        # register_view / CustomUserCreationForm tekrar eklenip bir URL'ye
+        # bağlanırsa açık geri gelir; kaynak düzeyinde de engelliyoruz.
+        from accounts import views
+        self.assertFalse(hasattr(views, 'register_view'))
+        self.assertFalse(hasattr(views, 'CustomUserCreationForm'))
+        forms_path = Path(__file__).resolve().parent / 'forms.py'
+        self.assertFalse(forms_path.exists(), 'accounts/forms.py (role kabul eden form) geri eklenmiş.')
+
+
+class PublicRegistrationEndToEndTests(TestCase):
+    """/api/register/ üzerinden kayıt -> /api/login/ -> yetki kontrolü.
+
+    Yalnızca durum kodunu değil, kayıt edilen hesabın gerçekten hangi
+    API'lere erişebildiğini doğrular.
+    """
+
+    def setUp(self):
+        cache.clear()  # login throttle sayacını testler arasında sıfırla
+
+    def _register(self, payload):
+        return APIClient().post('/api/register/', payload, format='json')
+
+    def _login_client(self, email, password):
+        res = APIClient().post('/api/login/', {'username': email, 'password': password}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {res.json()['token']}")
+        return client
+
+    def test_admin_role_variants_are_rejected(self):
+        for i, role in enumerate(('ADMIN', 'admin', 'Admin', ' ADMIN ', ['ADMIN'])):
+            email = f'variant{i}@example.com'
+            res = self._register({'email': email, 'password': 'VariantPass123', 'role': role})
+            self.assertEqual(res.status_code, 400, f'role={role!r} kabul edildi')
+            self.assertFalse(CustomUser.objects.filter(email=email).exists())
+        self.assertEqual(CustomUser.objects.filter(role='ADMIN').count(), 0)
+
+    def test_escalation_attempt_cannot_reach_admin_api(self):
+        res = self._register({
+            'email': 'esc@example.com', 'password': 'EscPass12345',
+            'role': 'STUDENT', 'grade_level': 'HIGH',
+            'is_staff': True, 'is_superuser': True, 'username': 'root',
+        })
+        self.assertEqual(res.status_code, 201)
+        user = CustomUser.objects.get(email='esc@example.com')
+        self.assertEqual(user.username, 'esc@example.com')
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
+        client = self._login_client('esc@example.com', 'EscPass12345')
+        self.assertEqual(client.get('/api/users/').status_code, 403)
+        self.assertEqual(client.get('/api/admin-report/').status_code, 403)
+
+    def test_student_registration_logs_in_with_student_role(self):
+        res = self._register({
+            'email': 'ogrenci@example.com', 'password': 'OgrenciPass123',
+            'first_name': 'Ayşe', 'last_name': 'Yılmaz',
+            'role': 'STUDENT', 'grade_level': 'MIDDLE',
+        })
+        self.assertEqual(res.status_code, 201)
+        user = CustomUser.objects.get(email='ogrenci@example.com')
+        self.assertEqual((user.role, user.grade_level), ('STUDENT', 'MIDDLE'))
+        self.assertTrue(user.student_code)
+
+        client = self._login_client('ogrenci@example.com', 'OgrenciPass123')
+        me = client.get('/api/me/')
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()['user']['role'], 'STUDENT')
+        self.assertEqual(client.get('/api/users/').status_code, 403)
+
+    def test_teacher_registration_logs_in_with_teacher_role(self):
+        res = self._register({
+            'email': 'ogretmen@example.com', 'password': 'OgretmenPass123',
+            'role': 'TEACHER', 'grade_level': None,
+        })
+        self.assertEqual(res.status_code, 201)
+        user = CustomUser.objects.get(email='ogretmen@example.com')
+        self.assertEqual(user.role, 'TEACHER')
+        self.assertFalse(user.is_staff)
+
+        client = self._login_client('ogretmen@example.com', 'OgretmenPass123')
+        self.assertEqual(client.get('/api/me/').json()['user']['role'], 'TEACHER')
+        self.assertEqual(client.get('/api/classrooms/').status_code, 200)
+        self.assertEqual(client.get('/api/users/').status_code, 403)
+
+
+class RegistrationPasswordPolicyTests(TestCase):
+    """AŞAMA 4 (güvenlik #4) — /api/register/ parola politikası regresyonları.
+
+    Invariant: herkese açık kayıt, settings.AUTH_PASSWORD_VALIDATORS'ı
+    (benzerlik, minimum uzunluk, yaygın parola, tamamen sayısal) gerçekten
+    uygular; geçersiz parolada hiçbir kullanıcı/token oluşmaz, parola metni
+    değiştirilmez ve hiçbir yanıtta/logda ham hali görünmez.
+    """
+
+    STRONG = 'Kumbara#Yildiz47'
+
+    def setUp(self):
+        cache.clear()  # login throttle sayacını testler arasında sıfırla
+
+    def _register(self, **overrides):
+        payload = {
+            'email': 'mehmetkaya@example.com',
+            'first_name': 'Zeynepnur',
+            'last_name': 'Karadeniz',
+            'password': self.STRONG,
+            'role': 'STUDENT',
+            'grade_level': 'HIGH',
+        }
+        payload.update(overrides)
+        return APIClient().post('/api/register/', payload, format='json')
+
+    def _login(self, username, password):
+        return APIClient().post(
+            '/api/login/', {'username': username, 'password': password}, format='json'
+        )
+
+    def assertRejectedWithoutSideEffects(self, res, password, expected_fragment):
+        self.assertEqual(res.status_code, 400, res.content)
+        body = res.json()
+        self.assertIsInstance(body.get('password_errors'), list)
+        self.assertTrue(
+            any(expected_fragment in m for m in body['password_errors']),
+            f'{expected_fragment!r} bulunamadı: {body["password_errors"]}',
+        )
+        # 'error' özeti mevcut frontend gösterimi için hâlâ dolu olmalı.
+        self.assertIn(expected_fragment, body['error'])
+        # Ham parola yanıtta asla yer almaz (tek harf gibi çok kısa değerler
+        # her Türkçe mesajda alt dize olarak geçeceği için kontrol dışı).
+        if len(password) >= 5:
+            self.assertNotIn(password, res.content.decode('utf-8'))
+        # Kullanıcı ya da token oluşmamış olmalı.
+        self.assertEqual(CustomUser.objects.count(), 0)
+        self.assertEqual(Token.objects.count(), 0)
+
+    # --- Reddedilmesi gereken parolalar -----------------------------------
+
+    def test_single_character_password_is_rejected(self):
+        res = self._register(password='a')
+        self.assertRejectedWithoutSideEffects(res, 'a', 'çok kısa')
+
+    def test_short_password_reports_min_length_from_settings(self):
+        res = self._register(password='Kx#9q')
+        self.assertRejectedWithoutSideEffects(res, 'Kx#9q', 'En az 8 karakter')
+
+    def test_common_password_is_rejected(self):
+        res = self._register(password='password123')
+        self.assertRejectedWithoutSideEffects(res, 'password123', 'çok geneldir')
+
+    def test_entirely_numeric_password_is_rejected(self):
+        res = self._register(password='8264019573')
+        self.assertRejectedWithoutSideEffects(res, '8264019573', 'tamamıyla sayısal')
+
+    def test_password_similar_to_email_username_is_rejected(self):
+        # username=email eşlemesi: benzerlik kontrolü email'in yerel kısmını yakalar.
+        res = self._register(password='mehmetkaya1')
+        self.assertRejectedWithoutSideEffects(res, 'mehmetkaya1', 'çok benzer')
+
+    def test_password_similar_to_first_name_is_rejected(self):
+        res = self._register(password='Zeynepnur!')
+        self.assertRejectedWithoutSideEffects(res, 'Zeynepnur!', 'çok benzer')
+
+    def test_password_similar_to_last_name_is_rejected(self):
+        res = self._register(password='Karadeniz.')
+        self.assertRejectedWithoutSideEffects(res, 'Karadeniz.', 'çok benzer')
+
+    def test_teacher_registration_is_also_subject_to_policy(self):
+        res = self._register(password='12345678', role='TEACHER', grade_level=None)
+        self.assertRejectedWithoutSideEffects(res, '12345678', 'tamamıyla sayısal')
+
+    def test_whitespace_cannot_pad_a_short_password_past_policy(self):
+        # Boşluklar korunduğu için "  abc  " 7 karakterdir -> hâlâ çok kısa.
+        res = self._register(password='  abc  ')
+        self.assertRejectedWithoutSideEffects(res, '  abc  ', 'çok kısa')
+
+    # --- Geçerli kayıtlar ----------------------------------------------------
+
+    def test_valid_student_registration_hashes_password_and_can_log_in(self):
+        res = self._register()
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertNotIn(self.STRONG, res.content.decode('utf-8'))
+        self.assertNotIn('password', res.json())
+
+        user = CustomUser.objects.get(email='mehmetkaya@example.com')
+        self.assertEqual(user.username, 'mehmetkaya@example.com')
+        self.assertEqual((user.role, user.grade_level), ('STUDENT', 'HIGH'))
+        self.assertNotEqual(user.password, self.STRONG)
+        self.assertNotIn(self.STRONG, user.password)
+        self.assertTrue(user.password.startswith('pbkdf2_sha256$'))
+        self.assertTrue(user.check_password(self.STRONG))
+        self.assertFalse(user.check_password('yanlis-parola'))
+        # Kayıt token üretmez; token yalnızca login ile oluşur.
+        self.assertEqual(Token.objects.count(), 0)
+
+        login = self._login('mehmetkaya@example.com', self.STRONG)
+        self.assertEqual(login.status_code, 200, login.content)
+        self.assertTrue(login.json()['token'])
+        self.assertEqual(self._login('mehmetkaya@example.com', 'yanlis-parola').status_code, 400)
+
+    def test_valid_teacher_registration_succeeds_and_can_log_in(self):
+        res = self._register(email='ogretmen.ayse@example.com', role='TEACHER', grade_level=None)
+        self.assertEqual(res.status_code, 201, res.content)
+        user = CustomUser.objects.get(email='ogretmen.ayse@example.com')
+        self.assertEqual(user.role, 'TEACHER')
+        self.assertTrue(user.check_password(self.STRONG))
+        self.assertEqual(self._login('ogretmen.ayse@example.com', self.STRONG).status_code, 200)
+
+    def test_leading_and_trailing_whitespace_is_preserved_not_stripped(self):
+        padded = '  ' + self.STRONG + '  '
+        res = self._register(password=padded)
+        self.assertEqual(res.status_code, 201, res.content)
+        user = CustomUser.objects.get(email='mehmetkaya@example.com')
+        self.assertTrue(user.check_password(padded))
+        self.assertFalse(user.check_password(self.STRONG))
+        # Kullanıcı yazdığı parolayla (boşluklar dahil) giriş yapabilir.
+        self.assertEqual(self._login('mehmetkaya@example.com', padded).status_code, 200)
+
+    # --- Yetki yükseltme -----------------------------------------------------
+
+    def test_privilege_fields_are_ignored_with_valid_password(self):
+        res = self._register(
+            username='root', is_staff=True, is_superuser=True, is_active=False,
+            student_code='HACKED01', streak_days=999,
+            groups=[1], user_permissions=[1],
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        user = CustomUser.objects.get(email='mehmetkaya@example.com')
+        self.assertEqual(user.username, 'mehmetkaya@example.com')
+        self.assertEqual(user.role, 'STUDENT')
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertTrue(user.is_active)
+        self.assertNotEqual(user.student_code, 'HACKED01')
+        self.assertEqual(user.streak_days, 0)
+        self.assertFalse(user.groups.exists())
+        self.assertFalse(user.user_permissions.exists())
+
+    def test_admin_role_is_rejected_even_with_valid_password(self):
+        res = self._register(role='ADMIN', is_staff=True, is_superuser=True)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(CustomUser.objects.count(), 0)
+        self.assertNotIn('password_errors', res.json())
+
+    # --- Diğer kayıt hataları -----------------------------------------------
+
+    def test_non_password_errors_keep_existing_error_shape(self):
+        res = self._register(email='gecersiz-email')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('error', res.json())
+        self.assertNotIn('password_errors', res.json())
+        self.assertEqual(CustomUser.objects.count(), 0)
+
+    def test_duplicate_email_failure_does_not_log_raw_password(self):
+        self.assertEqual(self._register().status_code, 201)
+        with self.assertLogs('accounts.views', level='ERROR') as logs:
+            res = self._register()
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn(self.STRONG, '\n'.join(logs.output))
+        self.assertNotIn(self.STRONG, res.content.decode('utf-8'))
+        self.assertEqual(CustomUser.objects.count(), 1)
+
+
 class TeacherStudentAuthorizationTests(TestCase):
     """Production security audit — Blocker 2 regression tests (IDOR/BOLA).
 

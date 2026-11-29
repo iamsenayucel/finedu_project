@@ -1,6 +1,8 @@
 import { LogOut, User, Flame } from "lucide-react";
 import { Link } from "react-router";
 import logo from "../../assets/logo.png";
+import { useState, useRef } from "react";
+import { logoutSession } from "../utils/api";
 
 interface NavbarProps {
   userName?: string;
@@ -9,6 +11,23 @@ interface NavbarProps {
 }
 
 export function Navbar({ userName, onLogout, streakDays }: NavbarProps) {
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logoutLock = useRef(false);
+  const handleLogout = async () => {
+    if (logoutLock.current) return;
+    logoutLock.current = true;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      if (await logoutSession()) onLogout?.();
+    } catch (error) {
+      setLogoutError((error as Error).message);
+    } finally {
+      logoutLock.current = false;
+      setLoggingOut(false);
+    }
+  };
   return (
     <nav className="bg-white/90 backdrop-blur-sm sticky top-0 z-50 shadow-sm relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -42,17 +61,19 @@ export function Navbar({ userName, onLogout, streakDays }: NavbarProps) {
               </Link>
 
               <button
-                onClick={onLogout}
+                onClick={handleLogout}
+                disabled={loggingOut}
                 aria-label="Çıkış Yap"
                 className="flex items-center gap-2 px-4 py-2 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground rounded-xl transition-all duration-200 font-semibold"
               >
                 <LogOut className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline" aria-hidden="true">Çıkış Yap</span>
+                <span className="hidden sm:inline" aria-hidden="true">{loggingOut ? "Çıkış yapılıyor..." : "Çıkış Yap"}</span>
               </button>
             </div>
           )}
         </div>
       </div>
+      {logoutError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{logoutError}</p>}
       <div className="h-1 w-full bg-gradient-to-r from-primary via-info to-primary" />
     </nav>
   );

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { invalidateCache, setCached } from "../utils/apiCache";
-import { API_BASE_URL, setAuthToken } from "../utils/api";
+import { API_BASE_URL, setAuthToken, apiFetch, getAuthToken } from "../utils/api";
 import { LogIn, User, Lock, AlertCircle } from "lucide-react";
 import { Button } from "../components/Button";
 import { Card, CardBody } from "../components/Card";
@@ -47,7 +47,7 @@ export default function Login() {
   const redirectAfterLogin = async (token: string) => {
     try {
       const headers = { "Authorization": `Token ${token}` };
-      const meRes = await fetch(`${API_BASE}/api/me/`, { headers });
+      const meRes = await apiFetch(`${API_BASE}/api/me/`, { headers });
       const meData = await meRes.json();
 
       // Dashboard/UnitDetail sonraki mount'ta getCached("me") ile aynı
@@ -59,7 +59,7 @@ export default function Login() {
       }
 
       if (meRes.ok && meData.user?.role === "STUDENT") {
-        const surveyRes = await fetch(`${API_BASE}/api/survey/pre_survey/status/`, { headers });
+        const surveyRes = await apiFetch(`${API_BASE}/api/survey/pre_survey/status/`, { headers });
         const surveyData = await surveyRes.json();
         if (surveyRes.ok && !surveyData.is_completed) {
           navigate("/pre-survey");
@@ -69,9 +69,9 @@ export default function Login() {
         const completedCount = meData.user.completed_count ?? 0;
         const totalContentCount = meData.user.total_content_count ?? 0;
         if (totalContentCount > 0 && completedCount >= totalContentCount) {
-          const postSurveyRes = await fetch(`${API_BASE}/api/survey/post_survey/status/`, { headers });
+          const postSurveyRes = await apiFetch(`${API_BASE}/api/survey/post_survey/status/`, { headers });
           const postSurveyData = await postSurveyRes.json();
-          if (postSurveyRes.ok && !postSurveyData.is_completed) {
+          if (postSurveyRes.ok && !postSurveyData.is_completed && postSurveyData.can_answer !== false) {
             navigate("/post-survey");
             return;
           }
@@ -80,7 +80,7 @@ export default function Login() {
     } catch {
       // Sunucudan rol/anket bilgisi alınamazsa panele yönlendirmeye devam et
     }
-    navigate("/dashboard");
+    if (getAuthToken() === token) navigate("/dashboard");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -125,7 +125,7 @@ export default function Login() {
 
       if (response.ok) {
         invalidateCache();
-        setAuthToken(data.token);
+        setAuthToken(data.token, data.expires_at);
         await redirectAfterLogin(data.token);
       } else {
         // /api/login/ DRF'nin hazır obtain_auth_token view'ı — yanlış şifrede

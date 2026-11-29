@@ -10,6 +10,11 @@ __pycache__/
 *.pyc
 db.sqlite3
 .env
+.env.*
+!.env.example
+arayuz/.env
+arayuz/.env.*
+!arayuz/.env.example
 
 # AŞAMA 5 E2E — ayrı/throwaway sqlite dosyası ve Playwright çıktıları
 e2e_db.sqlite3

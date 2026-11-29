@@ -96,3 +96,101 @@ describe("Register.tsx — role/grade UX and register payload contract", () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 });
+
+describe("Register.tsx — server-side password policy errors", () => {
+  beforeEach(() => {
+    navigateMock.mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lists every password_errors message from the server and does not navigate", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          error: "Bu parola çok kısa. En az 8 karakter içermek zorunda. Bu parola çok geneldir.",
+          password_errors: [
+            "Bu parola çok kısa. En az 8 karakter içermek zorunda.",
+            "Bu parola çok geneldir.",
+          ],
+        },
+        false
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Register />);
+    await fillCommonFields();
+    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "TEACHER");
+    await userEvent.click(screen.getByRole("button", { name: /Kayıt Ol/i }));
+
+    expect(await screen.findByText("Şifre güvenlik gereksinimlerini karşılamıyor:")).toBeInTheDocument();
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual([
+      "Bu parola çok kısa. En az 8 karakter içermek zorunda.",
+      "Bu parola çok geneldir.",
+    ]);
+    expect(navigateMock).not.toHaveBeenCalled();
+    // Buton tekrar denemeye hazır (yükleniyor durumunda takılı kalmaz).
+    expect(screen.getByRole("button", { name: /Kayıt Ol/i })).not.toBeDisabled();
+  });
+
+  it("sends the password exactly as typed (no trimming) and relies on the server for policy", async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => jsonResponse({}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Register />);
+    await userEvent.type(screen.getByPlaceholderText("Adın"), "Ada");
+    await userEvent.type(screen.getByPlaceholderText("Soyadın"), "Lovelace");
+    await userEvent.type(screen.getByPlaceholderText("ornek@email.com"), "ada@example.com");
+    // Kısa parola da istemcide engellenmez — politika yalnızca sunucuda.
+    await userEvent.type(screen.getAllByPlaceholderText("••••••••")[0], "  ab  ");
+    await userEvent.type(screen.getAllByPlaceholderText("••••••••")[1], "  ab  ");
+    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "TEACHER");
+    await userEvent.click(screen.getByRole("button", { name: /Kayıt Ol/i }));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse((init as RequestInit).body as string).password).toBe("  ab  ");
+  });
+
+  it("still blocks submission locally when password and confirmation differ", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Register />);
+    await userEvent.type(screen.getByPlaceholderText("Adın"), "Ada");
+    await userEvent.type(screen.getByPlaceholderText("Soyadın"), "Lovelace");
+    await userEvent.type(screen.getByPlaceholderText("ornek@email.com"), "ada@example.com");
+    await userEvent.type(screen.getAllByPlaceholderText("••••••••")[0], "Kumbara#Yildiz47");
+    await userEvent.type(screen.getAllByPlaceholderText("••••••••")[1], "Kumbara#Yildiz48");
+    await userEvent.click(screen.getByRole("button", { name: /Kayıt Ol/i }));
+
+    expect(await screen.findByText("Şifreler birbiriyle eşleşmiyor!")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("clears previous password errors on a new attempt and navigates to /login only on success", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ error: "Bu parola çok geneldir.", password_errors: ["Bu parola çok geneldir."] }, false)
+      )
+      .mockResolvedValueOnce(jsonResponse({ message: "ok", user_id: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Register />);
+    await fillCommonFields();
+    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "TEACHER");
+    await userEvent.click(screen.getByRole("button", { name: /Kayıt Ol/i }));
+    expect(await screen.findByText("Bu parola çok geneldir.")).toBeInTheDocument();
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: /Kayıt Ol/i }));
+    expect(navigateMock).toHaveBeenCalledWith("/login");
+    expect(screen.queryByText("Bu parola çok geneldir.")).not.toBeInTheDocument();
+  });
+});

@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router";
-import { getAuthToken } from "../utils/api";
+import { getAuthToken, onAuthChange } from "../utils/api";
+import { useEffect, useState } from "react";
 
 // Route-level authentication gate. Önceden her sayfa kendi useEffect'inde
 // `if (!token) navigate("/login")` yapıyordu — bu hem tutarsızdı (bazı
@@ -11,10 +12,12 @@ import { getAuthToken } from "../utils/api";
 // (DRF TokenAuthentication + permission sınıfları) uygulanır ve değişmedi.
 export default function RequireAuth() {
   const location = useLocation();
+  const [token, setToken] = useState(getAuthToken);
+  useEffect(() => onAuthChange(() => setToken(getAuthToken())), []);
 
-  if (!getAuthToken()) {
+  if (!token) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  return <Outlet />;
+  return <Outlet key={token} />;
 }

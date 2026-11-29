@@ -18,11 +18,16 @@ const WELCOME: Message = {
 };
 
 export default function ChatBot() {
+  const [token, setToken] = useState<string | null>(() => getAuthToken());
+  useEffect(() => onAuthChange(() => setToken(getAuthToken())), []);
+  return token ? <ChatSession key={token} /> : null;
+}
+
+function ChatSession() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [token, setToken] = useState<string | null>(() => getAuthToken());
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -36,16 +41,6 @@ export default function ChatBot() {
       return () => clearTimeout(t);
     }
   }, [isOpen]);
-
-  // ChatBot App seviyesinde <RouterProvider>'ın DIŞINDA mount olur, bu yüzden
-  // login/logout'un client-side navigate()'i onu yeniden render ETMEZ —
-  // localStorage değişikliği kendi başına React state değildir. Önceden bu
-  // yüzden ChatBot, login sonrası sayfa yenilenene kadar hiç görünmüyordu
-  // (AŞAMA 5 kapanış — confirmed bug). setAuthToken/clearSession'ın yaydığı
-  // event'i dinleyerek token'ı güncel tutuyoruz.
-  useEffect(() => onAuthChange(() => setToken(getAuthToken())), []);
-
-  if (!token) return null;
 
   const handleSend = async () => {
     const text = input.trim();
