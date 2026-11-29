@@ -1,4 +1,4 @@
-"""/api/progress/ POST doğrulama regresyon testleri (güvenlik adımı 2).
+"""/api/progress/ POST doğrulama regresyon testleri.
 
 Önceden bir öğrenci, sınıf seviyesi dışındaki ve kilitli bir içeriğe istediği
 puanı (ör. 999999) kaydedebiliyordu. Bu testler sunucunun artık rolü, sınıf

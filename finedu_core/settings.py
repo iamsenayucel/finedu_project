@@ -116,7 +116,7 @@ WSGI_APPLICATION = 'finedu_core.wsgi.application'
 # Database
 
 # SQLITE_NAME: yalnızca DATABASE_URL tanımsızken (yerel sqlite fallback)
-# devreye girer. AŞAMA 5 E2E altyapısı, geliştiricinin gerçek db.sqlite3'üne
+# devreye girer. E2E altyapısı, geliştiricinin gerçek db.sqlite3'üne
 # kalıcı test kullanıcısı yığmamak için ayrı bir dosya adı (örn.
 # e2e_db.sqlite3) geçirir (bkz. CLAUDE.md "E2E tests") — DATABASE_URL set edilmediği
 # için _is_production_like / SECRET_KEY zorunluluğu tetiklenmez, normal yerel
@@ -206,16 +206,16 @@ REST_FRAMEWORK = {
         # normal bir sınıfı kilitleyebilir. 20/min hem tipik bir sınıfın ders başı
         # giriş dalgasını geçirir hem de otomatik brute-force'u anlamlı ölçüde
         # yavaşlatır/pahalılaştırır. IP bazlı olduğu için dağıtık saldırıları veya
-        # yanlış proxy/IP tespitini tam çözmez (bkz. PRD/final rapor notu).
+        # yanlış proxy/IP tespitini tam çözmez.
         'login': '20/min',
     },
 }
 
-# --- LOGGING (AŞAMA 4 — Observability) ---
+# --- LOGGING (Observability) ---
 # Önceden hiçbir LOGGING config yoktu: logger.exception(...) çağrıları
 # (accounts/views/) Python'ın logging.lastResort fallback'ine düşüyordu —
 # bu, formatter'sız bir StreamHandler olduğu için sadece ham mesaj +
-# traceback yazdırıyor (MEASURED: timestamp/level/logger adı YOK). Bu da
+# traceback yazdırıyor (timestamp/level/logger adı YOK). Bu da
 # production'da (Render log akışı) hangi modülün, ne zaman, hangi seviyede
 # hata verdiğini ayırt etmeyi zorlaştırıyordu.
 #
@@ -302,8 +302,7 @@ if _is_production_like:
     # bağlanmasını söyler. İlk kez açıldığı ve canlı ortamda runtime
     # doğrulaması yapılamadığı için düşük/temkinli bir süreyle başlıyoruz
     # (1 gün). Birkaç haftalık sorunsuz gözlemden sonra kademeli olarak
-    # artırılıp includeSubDomains/preload değerlendirilebilir (bkz. final
-    # rapor "Remaining Risks").
+    # artırılıp includeSubDomains/preload değerlendirilebilir.
     SECURE_HSTS_SECONDS = 86400
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_HSTS_PRELOAD = False

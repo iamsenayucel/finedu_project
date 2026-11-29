@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { USERS } from "./fixtures";
 
-// AŞAMA 5 madde 32/67: 38 oyunun tamamını değil, temsili bir oyunu E2E'de
+// 38 oyunun tamamını değil, temsili bir oyunu E2E'de
 // doğruluyoruz — lazy chunk yükleniyor, component render oluyor, geri dönüş
 // çalışıyor. Oyunun kendi puanlama iş mantığı kapsam dışı.
 test("student can open the seeded unit, launch its game (lazy chunk), and navigate back", async ({ page }) => {

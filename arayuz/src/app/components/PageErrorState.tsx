@@ -7,7 +7,7 @@ interface PageErrorStateProps {
   onRetry: () => void;
 }
 
-// AŞAMA 5 kapanış: ValuesBridge.tsx'te zaten var olan error-state pattern'i
+// ValuesBridge.tsx'te zaten var olan error-state pattern'i
 // (loadError → AlertTriangle + "Tekrar Dene") Dashboard/Profile/AdminPanel'e
 // de eklenince 4 sayfada birebir aynı görsel/davranış tekrarlandığı için
 // paylaşılan bileşene çıkarıldı — yeni bir tasarım icat edilmedi.

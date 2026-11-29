@@ -21,8 +21,8 @@ export function getAuthToken(): string | null {
 // localStorage değişikliği kendi başına React'i re-render etmez. ChatBot gibi
 // <RouterProvider>'ın DIŞINDA, App seviyesinde mount olan bileşenler login
 // sonrası client-side navigate("/dashboard")'da hiç yeniden render olmadığı
-// için token'ın artık var olduğunu asla öğrenemiyordu (AŞAMA 5 kapanış —
-// gerçek bug: ChatBot her login sonrası sayfa yenilenene kadar hiç
+// için token'ın artık var olduğunu asla öğrenemiyordu (gerçek
+// bug: ChatBot her login sonrası sayfa yenilenene kadar hiç
 // görünmüyordu). setAuthToken + onAuthChange bu event'i merkezileştirir.
 const AUTH_CHANGE_EVENT = "finedu:auth-changed";
 
@@ -73,7 +73,7 @@ export function authHeaders(includeJson = false): Record<string, string> {
 // Tek kaynak: logout / session-expiry sonrası temizlenmesi gereken her şey.
 // localStorage["token"] silinmezse eski token'lı istekler tekrar 401 üretmeye
 // devam eder; apiCache silinmezse bir sonraki kullanıcı önceki kullanıcının
-// /api/me/ verisini (rol, isim, rozetler) görebilir (AŞAMA 5, user isolation).
+// /api/me/ verisini (rol, isim, rozetler) görebilir (user isolation).
 export function clearSession(): void {
   localStorage.removeItem("token_expires_at");
   localStorage.removeItem("token");
@@ -111,7 +111,7 @@ export async function logoutSession(): Promise<boolean> {
   return true;
 }
 
-// Merkezi 401 davranışı: AŞAMA 5 öncesinde her sayfa kendi fetch'ini yapıyor,
+// Merkezi 401 davranışı: önceden her sayfa kendi fetch'ini yapıyor,
 // 401 durumunda token localStorage'da kalmaya devam ediyor ve kullanıcı stale
 // bir sayfada kilitli kalabiliyordu. apiFetch yalnızca base URL + auth header +
 // 401 temizliğini merkezileştirir; response.json() sorumluluğu çağırana aittir
@@ -119,7 +119,7 @@ export async function logoutSession(): Promise<boolean> {
 //
 // NOT: /api/login/ (yanlış şifre → 401) ve /api/register/ gibi kimlik doğrulama
 // gerektirmeyen public uçlar apiFetch üzerinden ÇAĞRILMAMALI — aksi halde bir
-// login hatası yanlışlıkla global logout/redirect tetikler (AŞAMA 5 madde 19).
+// login hatası yanlışlıkla global logout/redirect tetikler.
 export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const token = getAuthToken();
   const headers = new Headers(authHeaders(true));

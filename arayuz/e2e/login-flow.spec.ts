@@ -19,7 +19,7 @@ test("a student with a completed pre-survey logs in and lands on the dashboard",
   await expect(page.getByRole("heading", { name: "Eğitim Ünitelerin" })).toBeVisible();
 });
 
-// AŞAMA 5 madde 30: ön anketi tamamlamamış öğrenci /pre-survey'e yönlendirilmeli.
+// Ön anketi tamamlamamış öğrenci /pre-survey'e yönlendirilmeli.
 test("a student with an incomplete pre-survey is redirected to /pre-survey after login", async ({ page }) => {
   await login(page, USERS.studentPreSurvey.username, USERS.studentPreSurvey.password);
 
@@ -32,7 +32,7 @@ test("a wrong password shows the app's own Turkish error (not raw backend text) 
 
   // Backend (DRF'nin stock obtain_auth_token'ı) İngilizce "Unable to log in
   // with provided credentials." döner — kullanıcıya bu ham metin değil,
-  // ürünün kendi Türkçe mesajı gösterilmeli (AŞAMA 5 madde 47/93).
+  // ürünün kendi Türkçe mesajı gösterilmeli.
   await expect(page.getByText("Kullanıcı adı veya şifre hatalı!")).toBeVisible();
   await expect(page.getByText(/Unable to log in/i)).toHaveCount(0);
   await expect(page).toHaveURL(/\/login$/);

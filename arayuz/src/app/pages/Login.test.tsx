@@ -29,7 +29,7 @@ function jsonResponse(body: unknown, ok = true) {
   } as Response;
 }
 
-describe("Login.tsx — token storage + role-based redirect (AŞAMA 2 shared api.ts)", () => {
+describe("Login.tsx — token storage + role-based redirect (shared api.ts)", () => {
   beforeEach(() => {
     localStorage.clear();
     navigateMock.mockClear();
@@ -89,7 +89,7 @@ describe("Login.tsx — token storage + role-based redirect (AŞAMA 2 shared api
       if (url.endsWith("/api/login/")) {
         // Gerçek backend (DRF'nin stock obtain_auth_token'ı) yanlış şifrede
         // bunu döner — İngilizce, kullanıcıya birebir gösterilmemeli
-        // (AŞAMA 5 madde 47/93, bkz. Login.tsx yorumu).
+        // (bkz. Login.tsx yorumu).
         return jsonResponse({ non_field_errors: ["Unable to log in with provided credentials."] }, false);
       }
       throw new Error(`Unexpected fetch: ${url}`);

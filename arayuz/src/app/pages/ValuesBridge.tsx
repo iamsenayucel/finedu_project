@@ -26,6 +26,11 @@ interface SupportPreference {
   selected_at: string;
 }
 
+// Değerler Köprüsü: programı bitiren öğrenciye "hangi kurumu desteklemek
+// isterdin?" diye soruyorum. Bu yalnızca bir tercih kaydı; gerçek bir bağış ya
+// da ödeme yok. Öğrencinin aynı anda tek bir aktif tercihi oluyor; fikrini
+// değiştirirse onay istiyorum, eski tercih pasife alınıp yenisi kaydediliyor.
+// Sonuçları admin panelindeki "Sosyal Sorumluluk Tercihleri" sekmesinde görüyorum.
 export default function ValuesBridge() {
   const navigate = useNavigate();
 

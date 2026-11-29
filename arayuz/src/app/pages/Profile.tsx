@@ -36,7 +36,7 @@ export default function Profile() {
       // 401: apiFetch zaten clearSession() + /login redirect'i tetikledi.
       if (res.status === 401) return;
       // 403 / 5xx / diğer — session geçerli, yalnızca veri şu an alınamadı
-      // (network/server hatası ≠ auth hatası — AŞAMA 5 kapanış).
+      // (network/server hatası ≠ auth hatası).
       if (!res.ok) { setLoadError(true); return; }
       setProfile(await res.json());
     } catch (err) {

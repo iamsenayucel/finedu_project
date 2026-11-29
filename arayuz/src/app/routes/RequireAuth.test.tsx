@@ -3,9 +3,9 @@ import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import RequireAuth from "./RequireAuth";
 
-// AŞAMA 5: anonim kullanıcı korumalı bir route'u doğrudan URL'den açtığında
+// Anonim kullanıcı korumalı bir route'u doğrudan URL'den açtığında
 // (örn. adres çubuğuna /admin yazıp Enter) sayfa hiç mount olmadan /login'e
-// yönlendirilmeli — section 95 "Direct URL testi".
+// yönlendirilmeli ("Direct URL testi").
 function renderWithGuard(initialPath: string, hasToken: boolean) {
   if (hasToken) localStorage.setItem("token", "some-token");
 
@@ -23,7 +23,7 @@ function renderWithGuard(initialPath: string, hasToken: boolean) {
   return render(<RouterProvider router={router} />);
 }
 
-describe("RequireAuth — route-level authentication gate (AŞAMA 5)", () => {
+describe("RequireAuth — route-level authentication gate", () => {
   beforeEach(() => {
     localStorage.clear();
   });

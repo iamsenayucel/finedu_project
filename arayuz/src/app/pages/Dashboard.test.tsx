@@ -24,9 +24,9 @@ function jsonResponse(body: unknown, status = 200) {
   return { ok: status < 300, status, json: async () => body } as Response;
 }
 
-// AŞAMA 5 kapanış: network/5xx/parse hataları ile gerçek 401 (session expiry)
-// aynı şey değil — Dashboard artık bunları birbirinden ayırıyor mu?
-describe("Dashboard.tsx — non-401 failure vs session expiry (AŞAMA 5 kapanış)", () => {
+// Network/5xx/parse hataları ile gerçek 401 (session expiry) aynı şey
+// değil; Dashboard bunları birbirinden ayırmalı.
+describe("Dashboard.tsx — non-401 failure vs session expiry", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("token", "valid-token");

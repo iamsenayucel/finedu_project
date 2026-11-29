@@ -11,6 +11,12 @@ import { NETWORK_ERROR_MESSAGE, readSurveyError } from "../utils/surveyApi";
 const API_BASE = API_BASE_URL;
 const SURVEY_TYPE = "pre_survey";
 
+// Ön anket: öğrenci platforma ilk girdiğinde, eğitimlere başlamadan önce
+// dolduruyor; son anketle karşılaştırıp programın etkisini ölçmek için.
+// Her cevabı seçildiği anda sunucuya kaydediyorum, böylece öğrenci yarıda
+// bırakıp döndüğünde ilk cevaplanmamış sorudan devam ediyor. Son soruda
+// "complete" çağrısı anketi kapatıyor; tamamlanan anket değiştirilemiyor.
+// Soru metinleri data/surveyQuestions.ts'te.
 export default function PreSurvey() {
   const navigate = useNavigate();
 

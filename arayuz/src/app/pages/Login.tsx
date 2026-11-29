@@ -22,10 +22,22 @@ export default function Login() {
   const [waking, setWaking] = useState(false);
 
   // Sayfa açılınca sunucuyu önceden uyandır
+  //
+  // Backend Render'ın ücretsiz planında çalışıyor ve bir süre istek gelmezse
+  // uykuya geçiyor; uyanması bir dakikaya yakın sürebiliyor. Bu yüzden giriş
+  // sayfası açılır açılmaz /api/health/'e cevabını beklemediğim bir istek
+  // atıyorum: kullanıcı şifresini yazarken sunucu uyanmış oluyor. Giriş isteği
+  // yine de 15 saniyede cevap alamazsa "sunucu uyanıyor" mesajı gösterip bir
+  // kez daha, 60 saniyelik süreyle deniyorum.
   useEffect(() => {
     fetch(`${API_BASE}/api/health/`, { method: "GET" }).catch(() => {});
   }, []);
 
+  // Giriş isteğini bilerek apiFetch ile değil düz fetch ile atıyorum. apiFetch
+  // isteğe kayıtlı token'ı ekliyor ve 401 gelirse "oturum süresi doldu" deyip
+  // kullanıcıyı çıkışa yönlendiriyor; henüz oturum açılmamış bir istekte bu
+  // davranış yanlış olur, başarısız bir giriş denemesi oturum sonu gibi ele
+  // alınır. (Register.tsx'teki kayıt isteğini de aynı nedenle düz fetch ile atıyorum.)
   const doLogin = async (timeoutMs: number): Promise<Response> => {
     const controller = new AbortController();
     const tid = setTimeout(() => controller.abort(), timeoutMs);
@@ -53,7 +65,7 @@ export default function Login() {
       // Dashboard/UnitDetail sonraki mount'ta getCached("me") ile aynı
       // veriyi bulsun diye önbelleğe yazılıyor — önceden bu eksikti ve
       // Dashboard'a yönlendirildikten hemen sonra /api/me/ tekrar
-      // çağrılıyordu (CODE-CONFIRMED duplicate request, bkz. AŞAMA 4).
+      // çağrılıyordu (duplicate request).
       if (meRes.ok) {
         setCached("me", meData);
       }
@@ -131,7 +143,7 @@ export default function Login() {
         // /api/login/ DRF'nin hazır obtain_auth_token view'ı — yanlış şifrede
         // non_field_errors İngilizce backend metni taşır ("Unable to log in
         // with provided credentials."). Bunu kullanıcıya olduğu gibi
-        // göstermek yerine (AŞAMA 5 madde 47/93 — ham backend/teknik metin
+        // göstermek yerine (ham backend/teknik metin
         // gösterilmemeli) her zaman ürünün kendi Türkçe mesajını kullanıyoruz;
         // yalnızca backend'in kendi tanımladığı `error` alanı (varsa) öncelikli.
         setError(data.error || "Kullanıcı adı veya şifre hatalı!");

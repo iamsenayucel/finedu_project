@@ -73,11 +73,11 @@ jobs:
     name: E2E (Playwright)
     runs-on: ubuntu-latest
     # backend/frontend job'larından bağımsız çalışır (gereksiz serial pipeline
-    # yaratmamak için `needs` ile bağlanmıyor, bkz. AŞAMA 5 madde 79) — kendi
+    # yaratmamak için `needs` ile bağlanmıyor) — kendi
     # izole local backend + frontend'ini ayağa kaldırıp gerçek browser'da
     # kritik akışları doğrular. Production Neon DB / Render'a dokunmaz —
     # e2e/backend_server.py ayrı bir e2e_db.sqlite3 üzerinde migrate + seed
-    # çalıştırır (bkz. AŞAMA 5 madde 27).
+    # çalıştırır.
     steps:
       - uses: actions/checkout@v4
 

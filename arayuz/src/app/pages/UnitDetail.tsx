@@ -51,6 +51,13 @@ function progressErrorMessage(status: number, data: { code?: string; error?: str
   return data?.error || data?.detail || "İlerlemen kaydedilemedi. Lütfen tekrar dene.";
 }
 
+// Bir ünitenin içerik listesi ve oynatıcısı (video ya da oyun).
+// İçerikleri sırayla açıyorum: bir içerik, ünitedeki bir önceki içerik
+// tamamlanmadan kilitli. Sıra, alt başlıkların ve içeriklerin (order, id)
+// sırasıyla düzleştirilmiş listesi. Aynı kuralı backend de ilk tamamlamada
+// uyguluyor (accounts/views/progress.py → _ordered_unit_content_ids); birini
+// değiştirirsem diğerini de değiştirmem gerekiyor. Bir içeriği yalnızca
+// /api/progress/ başarıyla döndüğünde tamamlandı olarak işaretliyorum.
 export default function UnitDetail() {
   const navigate = useNavigate();
   const { unitId } = useParams();

@@ -14,7 +14,7 @@ from ..permissions import IsTeacher
 @permission_classes([IsTeacher])
 def api_classrooms_view(request):
     if request.method == 'GET':
-        # N+1 fix (AŞAMA 4, MEASURED: 3 öğrenci=12 sorgu, 20 öğrenci=63 sorgu
+        # N+1 düzeltmesi (düzeltme öncesi ölçüm: 3 öğrenci=12 sorgu, 20 öğrenci=63 sorgu
         # — öğrenci başına 3 sorgu: completed count, grade seviyesine göre
         # toplam içerik sayısı, total_score). Öğrenci başına sorgu yerine:
         # - completed/total_score tek annotate edilmiş prefetch sorgusunda,

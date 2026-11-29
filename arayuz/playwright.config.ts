@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// AŞAMA 5 E2E baseline: kritik kullanıcı yolculuklarını gerçek bir browser'da
+// E2E baseline: kritik kullanıcı yolculuklarını gerçek bir browser'da
 // (route + localStorage + navigation + network + render birlikte) doğrulamak
-// içindir — devasa bir cross-browser matrisi değil (bkz. madde 41). Chromium
+// içindir — devasa bir cross-browser matrisi değil. Chromium
 // tek başına yeterli görülmüştür.
 export default defineConfig({
   testDir: "./e2e",
@@ -25,8 +25,8 @@ export default defineConfig({
 
   // İki ayrı sunucu: Vite dev server (frontend) + gerçek local Django backend
   // (izole e2e_db.sqlite3 üzerinde, migrate + seed_e2e sonrası — bkz.
-  // e2e/backend_server.py). Prod Neon DB'ye veya Render'a asla dokunulmaz
-  // (madde 27). CI dışında zaten çalışan bir sunucu varsa yeniden kullanılır.
+  // e2e/backend_server.py). Prod Neon DB'ye veya Render'a asla dokunulmaz.
+  // CI dışında zaten çalışan bir sunucu varsa yeniden kullanılır.
   webServer: [
     {
       command: "npm run dev -- --port 5173",

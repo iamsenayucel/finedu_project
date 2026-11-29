@@ -1,3 +1,8 @@
+// Ön ve son anketin soru metinleri. Metinleri burada, hangi soru id'sinin
+// hangi seçenekleri (A, B, C...) kabul ettiğini ise backend'de
+// (accounts/surveys.py → SURVEY_CONTRACT) tutuyorum; sunucu yalnızca oradaki
+// cevapları kaydediyor. Bir soru ya da seçenek eklerken/çıkarırken ikisini
+// birlikte güncellemem gerekiyor; uyuşmazlığı accounts/test_surveys.py yakalıyor.
 export interface SurveyOption {
   key: string;
   label: string;

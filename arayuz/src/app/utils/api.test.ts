@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { API_BASE_URL, getAuthToken, authHeaders, clearSession, apiFetch } from "./api";
 import { setCached, getCached } from "./apiCache";
 
-describe("api.ts — shared origin + auth header helper (AŞAMA 2)", () => {
+describe("api.ts — shared origin + auth header helper", () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -41,7 +41,7 @@ describe("api.ts — shared origin + auth header helper (AŞAMA 2)", () => {
   });
 });
 
-describe("clearSession — AŞAMA 5 tek logout/session-expiry kaynağı", () => {
+describe("clearSession — tek logout/session-expiry kaynağı", () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -57,7 +57,7 @@ describe("clearSession — AŞAMA 5 tek logout/session-expiry kaynağı", () => 
   });
 });
 
-describe("apiFetch — merkezi 401 davranışı (AŞAMA 5)", () => {
+describe("apiFetch — merkezi 401 davranışı", () => {
   beforeEach(() => {
     localStorage.clear();
   });

@@ -31,7 +31,7 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
       // tsconfig.json bu aşamada bilinçli olarak `noImplicitAny: false` ile
-      // strict-mode migration'ı dışarıda bırakıyor (bkz. AŞAMA 3 kapsamı).
+      // strict-mode migration'ı dışarıda bırakıyor.
       // no-explicit-any'i error tutmak aynı kararla çelişir ve ~100 çağrı
       // sitesinde yalnızca lint'i geçirmek için mekanik "any" imzaları
       // yazmayı gerektirir — gerçek bir bug yakalamaz. Tutarlılık için kapalı;

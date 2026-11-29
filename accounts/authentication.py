@@ -11,6 +11,11 @@ def token_expires_at(token):
     return token.created + timedelta(seconds=settings.AUTH_TOKEN_TTL_SECONDS)
 
 
+# DRF'nin hazır TokenAuthentication'ı token'ı sonsuza kadar geçerli sayıyor.
+# Ben token'a, oluşturulduğu andan itibaren AUTH_TOKEN_TTL_SECONDS (varsayılan
+# 8 saat) kadar ömür veriyorum. Süre her istekte uzamıyor: okul bilgisayarında
+# açık unutulan bir oturum, kullanılmaya devam etse bile en geç bu sürede
+# kapanıyor. Süresi dolan token'ı da veritabanından siliyorum.
 class ExpiringTokenAuthentication(TokenAuthentication):
     def authenticate_credentials(self, key):
         user, token = super().authenticate_credentials(key)

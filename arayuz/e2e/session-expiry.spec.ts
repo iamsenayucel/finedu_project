@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { USERS } from "./fixtures";
 
-// AŞAMA 5 madde 17/35: token localStorage'da geçerliymiş gibi duruyor ama
+// Token localStorage'da geçerliymiş gibi duruyor ama
 // backend onu artık kabul etmiyor (revoke/expire). apiFetch'in merkezi 401
 // davranışı: session temizlenir, kullanıcı login'e döner — stale bir sayfada
 // kilitli kalmaz. Gerçek token expiry'yi tetiklemek yerine backend cevabını
-// network seviyesinde 401'e çeviriyoruz (madde 35 "mock/intercept kullanmak
-// daha güvenliyse browser seviyesinde response override kullanılabilir").
+// network seviyesinde 401'e çeviriyoruz (browser seviyesinde
+// response override).
 test("a 401 from the backend clears the stale session and returns the user to /login", async ({ page }) => {
   await page.goto("/login");
   await page.getByPlaceholder("Kullanıcı adınızı girin").fill(USERS.student.username);

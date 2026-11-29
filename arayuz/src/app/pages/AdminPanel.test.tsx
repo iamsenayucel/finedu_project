@@ -24,9 +24,9 @@ function jsonResponse(body: unknown, status = 200) {
 
 const ADMIN_ME = { user: { role: "ADMIN", first_name: "Admin" } };
 
-// AŞAMA 5 kapanış: "API isteği başarısız oldu" ile "gerçekten hiç veri yok"
-// aynı UI'ya düşüyor muydu? Bu iki durum artık ayrı davranmalı.
-describe("AdminPanel.tsx — request failure vs genuinely empty data (AŞAMA 5 kapanış)", () => {
+// "API isteği başarısız oldu" ile "gerçekten hiç veri yok" aynı UI'ya
+// düşmemeli: iki durum ayrı davranmalı.
+describe("AdminPanel.tsx — request failure vs genuinely empty data", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("token", "valid-token");

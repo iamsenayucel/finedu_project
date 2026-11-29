@@ -1,10 +1,10 @@
-"""AŞAMA 5 E2E — local Django backend launcher for Playwright.
+"""E2E — local Django backend launcher for Playwright.
 
 Playwright's webServer config shells out to this script instead of
 `python manage.py runserver` directly, because the E2E backend needs two
 setup steps (migrate + seed) to run first, against an isolated sqlite file
 (SQLITE_NAME) so a developer's real db.sqlite3 is never touched or polluted
-with test users (AŞAMA 5 madde 27, 70). Pure Python (no shell operators) so
+with test users. Pure Python (no shell operators) so
 it runs the same way on the Windows dev machine and the Linux CI runner.
 """
 import os

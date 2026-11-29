@@ -1,4 +1,4 @@
-"""Security steps 1–4 exercised together through real registration and tokens."""
+"""Güvenlik korumalarının gerçek kayıt ve token akışı üzerinden birlikte testi."""
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient

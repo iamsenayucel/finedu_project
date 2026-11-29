@@ -1,4 +1,11 @@
-"""Invalidate API credentials when saved account credentials are changed."""
+"""Invalidate API credentials when saved account credentials are changed.
+
+Bir kullanıcının parolası değiştiğinde ya da hesabı pasife alındığında, o
+hesabın açık oturumlarının (API token'ının) hemen geçersiz olmasını istedim.
+pre_save'de neyin değiştiğine bakıyorum, kayıt başarılı olursa post_save'de
+token'ı siliyorum. Not: QuerySet.update() sinyal tetiklemediği için parola veya
+is_active değişikliklerini her zaman model.save() ile yapıyorum.
+"""
 from django.conf import settings
 from django.db.models.signals import pre_save, post_save
 from django.dispatch import receiver

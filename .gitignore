@@ -16,7 +16,7 @@ arayuz/.env
 arayuz/.env.*
 !arayuz/.env.example
 
-# AŞAMA 5 E2E — ayrı/throwaway sqlite dosyası ve Playwright çıktıları
+# E2E — ayrı/throwaway sqlite dosyası ve Playwright çıktıları
 e2e_db.sqlite3
 arayuz/playwright-report/
 arayuz/test-results/

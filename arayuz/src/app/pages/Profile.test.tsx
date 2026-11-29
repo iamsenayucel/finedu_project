@@ -21,7 +21,7 @@ function jsonResponse(body: unknown, status = 200) {
   return { ok: status < 300, status, json: async () => body } as Response;
 }
 
-describe("Profile.tsx — non-401 failure vs session expiry (AŞAMA 5 kapanış)", () => {
+describe("Profile.tsx — non-401 failure vs session expiry", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("token", "valid-token");

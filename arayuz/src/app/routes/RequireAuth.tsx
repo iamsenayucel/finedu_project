@@ -19,5 +19,7 @@ export default function RequireAuth() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
+  // key={token}: başka bir hesapla giriş yapılırsa korumalı sayfaları sıfırdan
+  // kuruyorum, önceki kullanıcının ekrandaki verisi yeni oturuma taşınmıyor.
   return <Outlet key={token} />;
 }

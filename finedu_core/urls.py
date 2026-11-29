@@ -5,6 +5,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 
+# Kök URL'ler. React uygulaması yalnızca /api/ altındaki JSON uçlarını
+# (accounts/urls.py) ve /api/login/'i kullanıyor. /admin/ Django'nun kendi
+# yönetim paneli. login/, logout/, dashboard/, unit/ ise projenin ilk
+# sürümünden kalan sunucu tarafı sayfalar; şablonları artık repoda olmadığı
+# için fiilen kullanılmıyorlar.
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('accounts.urls')),

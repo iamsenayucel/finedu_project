@@ -15,6 +15,17 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+// Giriş sonrası ana sayfa. Üç rol için tek bir sayfa kullanıyorum ve role
+// göre farklı paneli çiziyorum (aşağıda 1. Öğrenci, 2. Öğretmen, 3. Admin).
+//
+// Öğrencinin akışı:
+//   1) Ön anketi bitirmemişse önce /pre-survey'e gönderiyorum.
+//   2) Kendi seviyesindeki bütün içerikleri bitirmiş ve son anketi henüz
+//      doldurmamışsa /post-survey'e gönderiyorum.
+//   3) Aksi halde ünitelerin yol haritasını gösteriyorum; en sona, bütün
+//      üniteler bitince açılan "Değerler Köprüsü" adımını ekliyorum.
+// Bu yönlendirmeler yalnızca kullanıcı deneyimi için; asıl koşulları backend
+// (accounts/surveys.py) uyguluyor.
 export default function Dashboard() {
   const navigate = useNavigate();
   
@@ -72,7 +83,7 @@ export default function Dashboard() {
 
       // 403 / 5xx / diğer başarısız yanıtlar bir session sorunu DEĞİL —
       // token/oturum korunur, kullanıcı login'e atılmaz; yalnızca veri şu an
-      // gösterilemiyor (network/server hatası ≠ auth hatası, AŞAMA 5 kapanış).
+      // gösterilemiyor (network/server hatası ≠ auth hatası).
       if ((meRes && !meRes.ok) || !progRes.ok) {
         setLoadError(true);
         setIsLoading(false);
@@ -280,6 +291,9 @@ export default function Dashboard() {
         isValuesBridge: false,
       }));
 
+      // Değerler Köprüsü gerçek bir ünite değil; yol haritasının son adımı
+      // olarak ben ekliyorum. Bütün üniteler bitene kadar kilitli, öğrenci
+      // bir kurum seçince tamamlanmış sayılıyor.
       const allUnitsCompleted = units.length > 0 && withProgress.every((u) => u.completed);
       const valuesBridgeStatus = !allUnitsCompleted ? "locked" : supportPreference ? "completed" : "current";
       withStatus.push({

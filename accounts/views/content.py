@@ -70,13 +70,13 @@ def api_add_subtopic_view(request):
 # izin veriyor. Ürün için kesin/nihai format listesi başka bir yerde
 # belgelenmediğinden, bu genel web-uyumlu (HTML5 <video> ile oynatılabilen)
 # formatlarla sınırlı güvenli bir allow-list kullanılıyor. Format desteği
-# genişletilmek istenirse bu liste güncellenmelidir (OPEN QUESTION: nihai
-# ürün kararı repository dışında netleştirilmeli).
+# genişletilmek istenirse bu liste güncellenmelidir (nihai
+# format listesi henüz kesinleşmedi).
 ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov', '.m4v'}
 ALLOWED_VIDEO_CONTENT_TYPES = {
     'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v',
 }
-# 100MB: repository içinde belgelenmiş bir ürün limiti yok (OPEN QUESTION).
+# 100MB: belgelenmiş bir ürün limiti yok.
 # Bu, tipik bir ders videosu için makul ama üst sınıra yakın olmayan,
 # muhafazakar bir varsayılan değerdir; kesin değer ürün kararı gerektirir.
 MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -114,7 +114,7 @@ def api_add_content_view(request):
 
         # Backend, frontend validation'ına güvenmez: video_file varsa
         # sunucu tarafında da doğrulanır. Geçersiz dosya durumunda hiçbir
-        # Content satırı oluşturulmaz (bkz. AŞAMA 1 upload regression testleri).
+        # Content satırı oluşturulmaz (bkz. accounts/tests.py VideoUploadValidationTests).
         if video_file is not None:
             validation_error = _validate_video_file(video_file)
             if validation_error:

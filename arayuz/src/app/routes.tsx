@@ -3,11 +3,11 @@ import RequireAuth from "./routes/RequireAuth";
 
 // Route-level code splitting: each page (and, for /unit/:unitId, the entire
 // GameContainer + 38 game components it statically imports) ships in its
-// own chunk instead of the single ~1.1MB initial bundle (MEASURED, AŞAMA 4
+// own chunk instead of the single ~1.1MB initial bundle (measured via
 // bundle analysis). react-router's `lazy` fetches the module on navigation
 // and needs no Suspense wrapper — behavior/contract of each page is unchanged.
 //
-// AŞAMA 5: every route below except the three public ones is nested under
+// Every route below except the three public ones is nested under
 // RequireAuth, so an anonymous user hitting a protected URL directly (typed
 // in address bar, bookmark, refresh) is redirected to /login before the
 // page component ever mounts. Role-specific gating (e.g. non-ADMIN on

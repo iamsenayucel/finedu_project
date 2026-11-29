@@ -57,7 +57,7 @@ async function finishVideo() {
   fireEvent.click(await screen.findByRole("button", { name: /Videoyu Bitirdim/ }));
 }
 
-describe("UnitDetail.tsx — ilerleme kaydı sonucu (güvenlik adımı 2)", () => {
+describe("UnitDetail.tsx — ilerleme kaydı sonucu", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("token", "valid-token");

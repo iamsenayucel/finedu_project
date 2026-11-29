@@ -4,11 +4,11 @@ from django.utils import timezone
 
 from accounts.models import CustomUser, Unit, Subtopic, Content, SurveyStatus
 
-# AŞAMA 5 E2E altyapısı: Playwright'ın gerçek bir local Django backend'e karşı
+# E2E altyapısı: Playwright'ın gerçek bir local Django backend'e karşı
 # çalışabilmesi için deterministic, idempotent (get_or_create) test verisi.
 # Bu komut yalnızca e2e/backend_server.py tarafından, ayrı bir SQLITE_NAME
 # dosyasına karşı çağrılır — geliştiricinin normal db.sqlite3'üne asla
-# dokunmaz (bkz. AŞAMA 5 madde 27, 70).
+# dokunmaz.
 E2E_PASSWORD = "E2ePassw0rd!123"
 
 
@@ -65,8 +65,8 @@ class Command(BaseCommand):
         )
 
         # Ayrı bir öğrenci: kasıtlı olarak ön anketi TAMAMLANMAMIŞ — yalnızca
-        # "student + incomplete pre-survey" gate testinde kullanılır (AŞAMA 5
-        # madde 30), diğer testlerden bağımsız kalsın diye.
+        # "student + incomplete pre-survey" gate testinde kullanılır,
+        # diğer testlerden bağımsız kalsın diye.
         gated_student, _ = CustomUser.objects.get_or_create(
             username="e2e_student_presurvey",
             defaults={
@@ -90,7 +90,7 @@ class Command(BaseCommand):
         )
         subtopic, _ = Subtopic.objects.get_or_create(unit=unit, title="E2E Alt Konu", defaults={"order": 1})
         # drag_drop_needs: en basit/temsili oyun — game lazy-load regresyonunu
-        # doğrulamak için yeterli (AŞAMA 5 madde 32 "representative game").
+        # doğrulamak için yeterli.
         Content.objects.get_or_create(
             subtopic=subtopic,
             title="E2E Oyunu",

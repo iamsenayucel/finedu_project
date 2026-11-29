@@ -15,7 +15,7 @@
 // GameRegistryConsistencyTests iki yönde de doğrular. Oyunun puanı bir
 // data/*.ts dosyasından geliyorsa gameScoreContract.test.ts'e de ekleyin.
 //
-// Her oyun kendi chunk'ında lazy yüklenir (AŞAMA 4 bundle analizi: statik
+// Her oyun kendi chunk'ında lazy yüklenir (bundle analizi: statik
 // import'larla GameContainer tek başına ~931KB'lık bir chunk'a giriyordu).
 // lazy() yalnızca render anında indirir; bu dosyayı import etmek (ör.
 // AdminPanel) hiçbir oyunu indirmez.

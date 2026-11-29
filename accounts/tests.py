@@ -199,7 +199,7 @@ class SupportPreferenceTests(TestCase):
 
 
 class RegistrationPrivilegeEscalationTests(TestCase):
-    """Production security audit — Blocker 1 regression tests.
+    """Regression tests: public registration privilege escalation.
 
     Invariant: public/unauthenticated registration can NEVER create an
     ADMIN account, regardless of what the client sends in the request body.
@@ -409,7 +409,7 @@ class PublicRegistrationEndToEndTests(TestCase):
 
 
 class RegistrationPasswordPolicyTests(TestCase):
-    """AŞAMA 4 (güvenlik #4) — /api/register/ parola politikası regresyonları.
+    """/api/register/ parola politikası regresyonları.
 
     Invariant: herkese açık kayıt, settings.AUTH_PASSWORD_VALIDATORS'ı
     (benzerlik, minimum uzunluk, yaygın parola, tamamen sayısal) gerçekten
@@ -585,7 +585,7 @@ class RegistrationPasswordPolicyTests(TestCase):
 
 
 class TeacherStudentAuthorizationTests(TestCase):
-    """Production security audit — Blocker 2 regression tests (IDOR/BOLA).
+    """Regression tests: teacher access to student data (IDOR/BOLA).
 
     Invariant: a teacher can NEVER read student-specific data for a student
     outside their own classroom(s).
@@ -640,7 +640,7 @@ class TeacherStudentAuthorizationTests(TestCase):
 
 
 class ContentEditCrashTests(TestCase):
-    """Production security audit — Blocker 3 regression tests.
+    """Regression tests: content edit must not crash.
 
     Invariant: editing content via PUT never raises an unhandled 500,
     regardless of which optional fields are present in the payload.
@@ -701,7 +701,7 @@ def _login_throttle_limit():
 
 
 class LoginRateLimitTests(TestCase):
-    """AŞAMA 1 — Security Item 1: /api/login/ brute-force koruması regression testleri.
+    """/api/login/ brute-force koruması regression testleri.
 
     /api/login/ artık DRF'nin obtain_auth_token'ını doğrudan değil,
     accounts.views.ThrottledObtainAuthToken (scope='login', bkz.
@@ -762,7 +762,7 @@ class LoginRateLimitTests(TestCase):
 
 
 class VideoUploadValidationTests(TestCase):
-    """AŞAMA 1 — Security Item 2: video/dosya upload validation regression testleri."""
+    """Video/dosya upload validation regression testleri."""
 
     def setUp(self):
         self.admin = make_user('ADMIN', username='upload_admin')
@@ -847,7 +847,7 @@ class VideoUploadValidationTests(TestCase):
 
 
 class UserProgressIntegrityTests(TestCase):
-    """AŞAMA 1 — Data Integrity Item 1: UserProgress(student, content) DB constraint."""
+    """UserProgress(student, content) DB constraint."""
 
     def setUp(self):
         self.student = make_user('STUDENT', username='progress_student', grade_level='HIGH')
@@ -871,7 +871,7 @@ class UserProgressIntegrityTests(TestCase):
 
 
 class UserBadgeIntegrityTests(TestCase):
-    """AŞAMA 1 — Data Integrity Item 2: UserBadge(student, unit) DB constraint."""
+    """UserBadge(student, unit) DB constraint."""
 
     def setUp(self):
         self.student = make_user('STUDENT', username='badge_student', grade_level='HIGH')
@@ -892,7 +892,7 @@ class UserBadgeIntegrityTests(TestCase):
 
 
 class ExceptionLeakageTests(TestCase):
-    """AŞAMA 1 — Security Item 4: raw exception leakage fix regression testleri."""
+    """Raw exception leakage fix regression testleri."""
 
     def test_duplicate_email_registration_does_not_leak_raw_db_error(self):
         client = APIClient()
@@ -930,7 +930,7 @@ class ExceptionLeakageTests(TestCase):
 
 
 class HealthEndpointTests(TestCase):
-    """AŞAMA 4 — Health/Readiness: /api/health/ liveness endpoint testleri.
+    """Health/Readiness: /api/health/ liveness endpoint testleri.
 
     Bu bir LIVENESS endpoint'idir (process ayakta mı?) — DB/dış servis
     bağımlılığı yoktur. FINedu'nun mevcut ölçeğinde (~100 kullanıcı, tek
@@ -961,12 +961,12 @@ class HealthEndpointTests(TestCase):
 
 
 class SecurityHeaderTests(TestCase):
-    """AŞAMA 1 — Security Item 3: security headers / HTTPS hardening regression testleri."""
+    """Security headers / HTTPS hardening regression testleri."""
 
     def test_nosniff_and_frame_options_present_by_default(self):
         # SECURE_CONTENT_TYPE_NOSNIFF ve X_FRAME_OPTIONS Django varsayılanları
-        # (True / 'DENY') üzerinden zaten aktif — AŞAMA 1 bunlara dokunmadı,
-        # sadece halihazırda gönderildiklerini doğruluyoruz.
+        # (True / 'DENY') üzerinden zaten aktif; bu test yalnızca
+        # gönderildiklerini doğrular.
         res = self.client.get('/api/health/')
         self.assertEqual(res.headers.get('X-Content-Type-Options'), 'nosniff')
         self.assertEqual(res.headers.get('X-Frame-Options'), 'DENY')
@@ -992,11 +992,11 @@ class SecurityHeaderTests(TestCase):
 
 
 class SharedPermissionClassMigrationTests(TestCase):
-    """AŞAMA 2 — Hedef 1: inline role check'lerin accounts.permissions
+    """Inline role check'lerin accounts.permissions
     (IsAdmin/IsTeacher/IsStudent) üzerinden merkezileştirilmesi sonrası
     davranışın (durum kodları) değişmediğini doğrular.
 
-    Bu testler AŞAMA 0/1'deki mevcut rol testlerini TEKRARLAMAZ; onların
+    Bu testler mevcut rol testlerini TEKRARLAMAZ; onların
     kapsamadığı ek uçları (anonim erişim, admin'in teacher-only endpoint'e
     erişememesi) hedefler.
     """
@@ -1057,7 +1057,7 @@ class SharedPermissionClassMigrationTests(TestCase):
 
 
 class WriteEndpointSerializerValidationTests(TestCase):
-    """AŞAMA 2 — Hedef 2: add content / add subtopic / reorder / content
+    """Add content / add subtopic / reorder / content
     update endpoint'lerindeki yeni serializer discipline regression testleri.
     """
 
@@ -1100,8 +1100,7 @@ class WriteEndpointSerializerValidationTests(TestCase):
         self.assertEqual(Content.objects.filter(title='Bad Game').count(), 0)
 
     def test_add_content_valid_game_code_still_works(self):
-        # AŞAMA 2'de GAME_CHOICES'e eklenen (daha önce yalnızca frontend'de
-        # var olan) bir kod — artık backend tarafından da kabul edilmeli.
+        # Oyun kaydındaki (accounts/game_registry.py) geçerli bir kod kabul edilmeli.
         res = self.admin_client.post('/api/contents/add/', {
             'subtopicId': self.subtopic.id, 'contentTitle': 'Risk Hunter', 'contentType': 'GAME',
             'game_code': 'risk_hunter',
@@ -1232,7 +1231,7 @@ class GameRegistryConsistencyTests(TestCase):
 
 
 class DeadCodeRegressionTests(TestCase):
-    """AŞAMA 2 — Hedef 5: kaldırılan dead code'un (ViewSet'ler, duplicate
+    """Kaldırılan dead code'un (ViewSet'ler, duplicate
     dashboard_view, debug print'ler) yeniden eklenmediğini doğrular.
     """
 
@@ -1252,7 +1251,7 @@ class DeadCodeRegressionTests(TestCase):
     def test_dead_viewsets_are_not_reintroduced(self):
         source = self._views_source()
         for name in ('UserViewSet', 'UnitViewSet', 'UserProgressViewSet'):
-            self.assertNotIn(name, source, f'{name} yeniden eklenmiş görünüyor (bkz. AŞAMA 2 dead-code cleanup).')
+            self.assertNotIn(name, source, f'{name} yeniden eklenmiş görünüyor.')
 
     def test_dashboard_view_is_defined_exactly_once(self):
         source = self._views_source()
@@ -1267,17 +1266,17 @@ class DeadCodeRegressionTests(TestCase):
 
 
 class AdminReportPerformanceTests(TestCase):
-    """AŞAMA 4 — api_admin_report_view N+1 regression testleri.
+    """api_admin_report_view N+1 regression testleri.
 
-    MEASURED (CaptureQueriesContext ile, düzeltme öncesi): 5 öğrenci / 4
+    Düzeltme öncesi ölçüm (CaptureQueriesContext ile): 5 öğrenci / 4
     içerik = 34 sorgu; 25 öğrenci / 12 içerik = 78 sorgu (veriyle birlikte
     doğrusal büyüyor — content_stats döngüsünde içerik başına 3 sorgu,
     top_students döngüsünde öğrenci başına `total_score` property'si üzerinden
     1 sorgu). Düzeltme sonrası (annotate/aggregate ile tek sorguya indirgendi):
     her iki ölçekte de 17 sorgu.
 
-    Kırılgan bir "tam olarak N sorgu" testi yerine (bkz. CLAUDE.md/prompt
-    "performance testleri kırılgan olmamalı"), burada asıl korunan invariant
+    Kırılgan bir "tam olarak N sorgu" testi yerine
+    burada asıl korunan invariant
     şu: sorgu sayısı veri hacmiyle BİRLİKTE BÜYÜMEMELİ. Bu, ORM'nin küçük iç
     değişikliklerinde (ör. 17 yerine 18 sorgu) kırılmaz, ama N+1 geri
     dönerse (sorgu sayısı veri boyutuyla orantılı büyürse) yakalar.
@@ -1327,8 +1326,8 @@ class AdminReportPerformanceTests(TestCase):
         self.assertEqual(res_large.status_code, 200)
         large_query_count = len(large_ctx.captured_queries)
 
-        # N+1 geri dönerse bu fark onlarca sorguya çıkar (bkz. MEASURED
-        # 34 -> 78). Sabit maliyetli sorgular arasındaki doğal küçük
+        # N+1 geri dönerse bu fark onlarca sorguya çıkar (düzeltme öncesi
+        # 34 -> 78 sorgu). Sabit maliyetli sorgular arasındaki doğal küçük
         # farklılıklara (ör. distinct/sıralama planı) izin vermek için
         # gevşek ama anlamlı bir üst sınır kullanılıyor.
         self.assertLessEqual(
@@ -1364,9 +1363,9 @@ class AdminReportPerformanceTests(TestCase):
 
 
 class ClassroomsPerformanceTests(TestCase):
-    """AŞAMA 4 — api_classrooms_view N+1 regression testleri.
+    """api_classrooms_view N+1 regression testleri.
 
-    MEASURED (düzeltme öncesi): 3 öğrenci = 12 sorgu, 20 öğrenci = 63 sorgu
+    Düzeltme öncesi ölçüm: 3 öğrenci = 12 sorgu, 20 öğrenci = 63 sorgu
     (öğrenci başına 3 sorgu: completed count, grade seviyesine göre toplam
     içerik sayısı, total_score). Düzeltme sonrası: her iki ölçekte de 4 sorgu.
     """

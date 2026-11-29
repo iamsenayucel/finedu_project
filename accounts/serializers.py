@@ -13,7 +13,7 @@ class UserSerializer(serializers.ModelSerializer):
 
 class RegisterSerializer(serializers.Serializer):
     # Public kayıt yalnızca STUDENT/TEACHER oluşturabilir. ADMIN buradan asla
-    # üretilemez (bkz. production security audit — privilege escalation fix).
+    # üretilemez: aksi halde herkes kendine yönetici hesabı açabilirdi.
     PUBLIC_ROLES = ('STUDENT', 'TEACHER')
 
     email = serializers.EmailField()

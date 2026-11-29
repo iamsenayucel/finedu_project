@@ -15,6 +15,10 @@ const SURVEY_TYPE = "post_survey";
 const COMPLETION_MESSAGE =
   "FinEdu programını başarıyla tamamladın, tebrikler! 🏆 Gelişimini görmek harika. Artık o sıkıcı kuralları bir kenara bırakıp, öğrendiğin yeni nesil finans taktiklerini gerçek hayatta kendi bütçen için uygulama vakti!";
 
+// Son anket: öğrenci kendi seviyesindeki bütün eğitim içeriklerini bitirince
+// açılıyor. Ön anketle aynı şekilde çalışıyor (cevaplar tek tek kaydediliyor,
+// kalınan yerden devam ediliyor). İki anketin cevaplarını admin panelindeki
+// "Anket Sonuçları" sekmesinden karşılaştırabiliyorum.
 export default function PostSurvey() {
   const navigate = useNavigate();
 

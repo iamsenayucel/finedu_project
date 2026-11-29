@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { USERS } from "./fixtures";
 
-// AŞAMA 5 kapanış — responsive sanity. Pixel-perfect değil: kritik içerik
+// Responsive sanity. Pixel-perfect değil: kritik içerik
 // viewport dışına taşmıyor mu, istemsiz horizontal overflow var mı, ana
 // aksiyon (CTA)/nav kontrolleri erişilebilir mi. İki representative viewport
 // (§19) — bir düzine kombinasyon değil.

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { setAuthToken, clearSession } from "../app/utils/api";
 import ChatBot from "./ChatBot";
 
-// AŞAMA 5 kapanış — confirmed bug (found via Playwright responsive test):
+// Confirmed bug (found via Playwright responsive test):
 // ChatBot mount olur App seviyesinde, <RouterProvider>'ın DIŞINDA. Login
 // sayfası client-side navigate("/dashboard") yaptığında ChatBot'un kendisi
 // hiç re-render olmuyordu, bu yüzden token artık var olsa bile ChatBot sayfa

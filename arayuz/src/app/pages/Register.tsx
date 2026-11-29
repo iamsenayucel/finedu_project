@@ -233,6 +233,9 @@ export default function Register() {
 
                 {formData.role === "STUDENT" && (
                   <Select
+                    // Sunucuya Türkçe etiketi değil kodu (PRIMARY, HIGH...) gönderiyorum;
+                    // backend yalnızca CustomUser.GRADE_CHOICES'taki kodları kabul ediyor
+                    // ve öğrencinin göreceği üniteler bu koda göre seçiliyor.
                     label="Eğitim Seviyesi"
                     name="grade_level"
                     value={formData.gradeLevel}

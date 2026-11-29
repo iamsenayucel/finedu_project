@@ -11,7 +11,7 @@ interface State {
 // Tek, uygulama-seviyesi error boundary. Önceden hiç yoktu: bir render
 // exception'ı (örn. beklenmeyen API şekli) tüm ekranı boş bırakıyordu.
 // Internal stack trace kullanıcıya gösterilmez, yalnızca console'a loglanır
-// (token/kullanıcı verisi loglanmaz — bkz. AŞAMA 5 madde 58).
+// (token/kullanıcı verisi loglanmaz).
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false };
 

@@ -19,7 +19,7 @@
 
     /* Type-check strictness: intentionally NOT full `strict` yet — this repo
        has no prior type-check history, so we start with the checks that catch
-       real bugs without forcing a large-scale rewrite (see AŞAMA 3 scope). */
+       real bugs without forcing a large-scale rewrite. */
     "strict": false,
     "noImplicitAny": false,
     "strictNullChecks": true,

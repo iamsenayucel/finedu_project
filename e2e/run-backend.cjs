@@ -1,4 +1,4 @@
-// AŞAMA 5 E2E — Playwright's webServer spawns this via a plain shell command,
+// E2E — Playwright's webServer spawns this via a plain shell command,
 // which resolves "python" from PATH. On a local Windows dev machine that
 // hits the system Python (no Django installed) instead of this project's
 // ./venv — this script picks the right interpreter itself so the config

@@ -6,6 +6,15 @@ from datetime import date
 
 from .game_registry import game_choices
 
+# Veri modelinin özeti:
+#   CustomUser (rol: ADMIN / TEACHER / STUDENT, öğrenciyse grade_level)
+#   Unit (bir sınıf seviyesine ait ünite + rozet) → Subtopic → Content (VIDEO / GAME)
+#   UserProgress: öğrenci × içerik tamamlama kaydı (puan, kaç kez oynandığı)
+#   UserBadge:    öğrenci bir ünitedeki tüm içerikleri bitirince kazandığı rozet
+#   Classroom:    öğretmenin sınıfı; öğrenciler student_code ile ekleniyor
+#   SurveyResponse / SurveyStatus: ön ve son anket (kurallar accounts/surveys.py'de)
+#   SupportOrganization / StudentSupportPreference: Değerler Köprüsü tercihi
+
 # 1. KULLANICI MODELLERİ
 class CustomUser(AbstractUser):
     ROLE_CHOICES = (
@@ -28,11 +37,16 @@ class CustomUser(AbstractUser):
     last_activity_date = models.DateField(null=True, blank=True)
     program_completed_at = models.DateTimeField(null=True, blank=True)
 
+    # Her öğrenciye kayıt anında 8 karakterlik bir kod veriyorum. Öğretmen,
+    # öğrenciyi sınıfına bu kodla ekliyor (e-posta paylaşmaya gerek kalmıyor).
     def save(self, *args, **kwargs):
         if self.role == 'STUDENT' and not self.student_code:
             self.student_code = str(uuid.uuid4()).upper()[:8] # Örn: 8A2B9C1D
         super().save(*args, **kwargs)
 
+    # Seri (streak): öğrenci art arda kaç gün aktif olduysa. Dashboard'a girişte
+    # ve her içerik tamamlamada çağırıyorum; aynı gün içinde değişmiyor, bir
+    # gün atlanırsa 1'e dönüyor.
     def update_streak(self):
         today = date.today()
         if self.last_activity_date:

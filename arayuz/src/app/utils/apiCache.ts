@@ -1,4 +1,10 @@
 // Basit in-memory cache - sayfa yenilenene kadar geçerli
+//
+// Dashboard, Profil ve Admin paneli arasında gezerken aynı GET isteklerini
+// (özellikle /api/me/) tekrar tekrar atmamak için kullanıyorum. Bilerek
+// localStorage'a değil belleğe yazıyorum: sayfa yenilenince sıfırlanıyor.
+// Çıkışta ve 401'de clearSession() bu önbelleği tamamen temizliyor; aynı
+// tarayıcıda başka biri giriş yaparsa önceki kullanıcının verisini görmesin.
 const TTL = 5 * 60 * 1000; // 5 dakika
 
 interface Entry { data: any; ts: number }

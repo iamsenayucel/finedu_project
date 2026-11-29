@@ -3,6 +3,14 @@ import { getAuthToken, handleUnauthorized, onAuthChange } from "../utils/api";
 
 // Server expiry is authoritative. This timer also removes visible private
 // content when the browser is idle; focus/visibility catch suspended timers.
+//
+// Giriş yapınca sunucu token ile birlikte bitiş zamanını da (expires_at)
+// gönderiyor; ben onu localStorage'da tutup tam o anda oturumu kapatan bir
+// zamanlayıcı kuruyorum. Böylece bilgisayar başında bırakılan bir ekranda
+// öğrencinin verisi süre dolduktan sonra açık kalmıyor. Tarayıcı arka plandaki
+// sekmelerin zamanlayıcılarını durdurabildiği için sekmeye geri dönüldüğünde
+// (focus / visibilitychange) kontrolü tekrar yapıyorum. Asıl karar yine
+// sunucuda: buradaki saat elle değiştirilse bile süresi dolmuş token 401 alır.
 export default function SessionLifecycle() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;

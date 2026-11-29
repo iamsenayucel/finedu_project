@@ -8,8 +8,8 @@ async function login(page: import("@playwright/test").Page, username: string, pa
   await page.getByRole("button", { name: /Giriş Yap/i }).click();
 }
 
-// AŞAMA 5 madde 34/61: rol bazlı frontend UX — gerçek enforcement backend'de,
-// bu yalnızca doğru yönlendirmeyi doğrular (bkz. madde 12).
+// Rol bazlı frontend UX — gerçek enforcement backend'de,
+// bu yalnızca doğru yönlendirmeyi doğrular.
 test("an admin can reach /admin", async ({ page }) => {
   await login(page, USERS.admin.username, USERS.admin.password);
   await expect(page).toHaveURL(/\/dashboard$/);

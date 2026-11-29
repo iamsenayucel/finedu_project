@@ -77,8 +77,7 @@ export default function AdminPanel() {
       // sunucu logu) — bu durum bir "request failure" değil, zaten
       // navigate("/dashboard") ile ele alınacak bir yetki farkı. Sırayı
       // tersine çevirmek (önce ok-check) ADMIN olmayan kullanıcıyı yanlışlıkla
-      // error state'te /admin'de bırakıyordu (AŞAMA 5 kapanış — regression
-      // burada yakalandı ve düzeltildi).
+      // error state'te /admin'de bırakıyordu.
       if (meData.user.role !== "ADMIN") {
         return navigate("/dashboard");
       }
@@ -87,7 +86,7 @@ export default function AdminPanel() {
       // olursa gerçek bir hata demektir (403 artık rol-bazlı beklenen bir
       // şey değil, admin zaten backend'de yetkili). units/users'ı []
       // bırakıp "henüz veri yok" gibi göstermek yanlış olur — gerçek empty
-      // state ile request failure birbirine karışmamalı (AŞAMA 5 kapanış).
+      // state ile request failure birbirine karışmamalı.
       if (!unitsRes.ok || !usersRes.ok) {
         setLoadError(true);
         return;

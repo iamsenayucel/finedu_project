@@ -61,7 +61,7 @@ def api_admin_report_view(request):
         daily_activity.append({'date': day.strftime('%d.%m'), 'count': count})
 
     # --- İçerik performansı (tüm içerikler) ---
-    # N+1 fix (AŞAMA 4, MEASURED): önceki hali her Content için 3 ayrı sorgu
+    # N+1 düzeltmesi: önceki hali her Content için 3 ayrı sorgu
     # (count + Sum aggregate + Avg aggregate) çalıştırıyordu. Aynı üç değer
     # artık tek bir annotate edilmiş sorguda hesaplanıyor — sonuç kontratı
     # (content_stats öğelerinin alanları/anlamı) değişmedi.
@@ -119,7 +119,7 @@ def api_admin_report_view(request):
         g['label'] = grade_labels.get(g['grade_level'], g['grade_level'])
 
     # --- Top 10 öğrenci ---
-    # N+1 fix (AŞAMA 4, MEASURED): `s.total_score` property'si her öğrenci
+    # N+1 düzeltmesi: `s.total_score` property'si her öğrenci
     # için ayrı bir aggregate sorgusu çalıştırıyordu. CustomUser.total_score
     # ile birebir aynı hesaplama (is_completed filtresi yok, bkz. models.py)
     # artık tek bir annotate edilmiş sorguda yapılıyor.

@@ -6,6 +6,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 
+# OpenAI isteği hem ücretli hem senkron (cevap gelene kadar worker'ı meşgul
+# ediyor), bu yüzden kullanıcı başına bir istek sınırı koydum
+# (settings.py → DEFAULT_THROTTLE_RATES['chatbot'], şu an dakikada 5).
 class ChatbotRateThrottle(UserRateThrottle):
     scope = 'chatbot'
 
@@ -25,6 +28,9 @@ def api_chatbot_view(request):
     if not api_key:
         return Response({'error': 'API yapılandırma hatası.'}, status=500)
 
+    # Asistanı sistem mesajıyla finansal eğitim konularına sınırlıyorum;
+    # konu dışı sorulara kibarca hayır demesini istiyorum. Her istek tek
+    # mesajlık: sohbet geçmişini sunucuda tutmuyorum.
     system_prompt = (
         "Sen FinEdu'nun yapay zeka asistanısın. FinEdu, Türk öğrencilere finansal okuryazarlık "
         "öğreten bir eğitim platformudur.\n\n"

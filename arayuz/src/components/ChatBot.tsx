@@ -17,6 +17,11 @@ const WELCOME: Message = {
     'Merhaba! Ben FinEdu asistanıyım 👋 Finansal kavramlar, platform oyunları veya eğitimler hakkında sormak istediğin her şeyi sorabilirsin!',
 };
 
+// Asistan yalnızca giriş yapmış kullanıcılara görünüyor. Sohbeti token'a
+// bağlı bir key ile render ediyorum: hesap değişince (çıkış/başka biri giriş
+// yapınca) ChatSession sıfırdan kuruluyor ve önceki kullanıcının mesajları
+// ekranda kalmıyor. OpenAI anahtarı tarayıcıya hiç gelmiyor; mesajlar
+// backend'deki /api/chatbot/ üzerinden gidiyor.
 export default function ChatBot() {
   const [token, setToken] = useState<string | null>(() => getAuthToken());
   useEffect(() => onAuthChange(() => setToken(getAuthToken())), []);
