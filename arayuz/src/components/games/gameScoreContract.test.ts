@@ -16,13 +16,13 @@ import * as mediaLit from "./data/mediaLiteracyAssessmentData";
 import * as portfolio from "./data/portfolioMasterData";
 import * as shortLong from "./data/shortLongTermImpactData";
 
-// Sunucu, oyun puanlarını accounts/game_scoring.py GAME_MAX_SCORES'a göre
+// Sunucu, oyun puanlarını accounts/game_registry.py GAME_MAX_SCORES'a göre
 // reddediyor. Bir oyunun soru/vaka sayısı veya puan sabiti değişirse
 // gerçekten kazanılabilen azami puan sözleşmeyi aşabilir ve öğrencinin
 // kaydı reddedilir. Bu test, veri dosyasından hesaplanan azami puanın
 // sözleşmedeki değerle aynı kaldığını doğrular — değişirse İKİ yeri birlikte
 // güncelleyin. (Bileşenin kendi içinde sabit tuttuğu oyunlar — ör. sözlük
-// bulmacaları — game_scoring.py'deki yorumlarda belgelendi.)
+// bulmacaları — game_registry.py'deki yorumlarda belgelendi.)
 const sum = (xs: { points: number }[]) => xs.reduce((s, x) => s + x.points, 0);
 const clamp = (v: number, max: number) => Math.min(v, max);
 
@@ -74,7 +74,7 @@ const DERIVED: Record<string, number> = {
   short_long_term_impact: (shortLong.PART1_CASES.length + shortLong.PART2_CASES.length) * shortLong.POINTS_PER_CASE,
 };
 
-// accounts/game_scoring.py GAME_MAX_SCORES ile aynı olmalı.
+// accounts/game_registry.py GAME_MAX_SCORES ile aynı olmalı.
 const SERVER_CONTRACT: Record<string, number> = {
   asset_income_expense_assessment: 100,
   credit_card_awareness: 70,

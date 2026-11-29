@@ -15,7 +15,7 @@ from django.test import TestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from .game_scoring import GAME_MAX_SCORES
+from .game_registry import GAME_MAX_SCORES, GAMES
 from .models import Content, CustomUser, Subtopic, Unit, UserBadge, UserProgress
 
 URL = '/api/progress/'
@@ -234,6 +234,8 @@ class ProgressPayloadValidationTests(ProgressTestBase):
             self.assertIn('Video', body['error'])
 
     def test_score_for_game_without_contract_is_rejected(self):
+        # Kayıtta olmayan bir kod (ör. kaldırılan eski 'stock_market') DB'de
+        # hâlâ duruyor olabilir — choices DB seviyesinde zorlanmaz.
         stock = Content.objects.create(
             subtopic=self.sub_a, title='Borsa', content_type='GAME', game_code='stock_market', order=-1,
         )
@@ -377,21 +379,12 @@ class ProgressReplayAndBadgeTests(ProgressTestBase):
 
 
 class GameScoreContractTests(TestCase):
-    """Sözleşme, admin panelinde seçilebilen her oyunu kapsamalı; aksi halde
-    yeni eklenen oyunun puanı sunucuda 'game_not_scoreable' ile reddedilir."""
+    """Azami puanlar accounts/game_registry.py GAMES'ten gelir. Frontend
+    kaydıyla kod kümesi eşitliği accounts/tests.py
+    GameRegistryConsistencyTests'te doğrulanır."""
 
-    def test_every_selectable_game_has_a_score_contract(self):
-        registry = (
-            Path(__file__).resolve().parent.parent
-            / 'arayuz' / 'src' / 'components' / 'games' / 'gameRegistry.ts'
-        ).read_text(encoding='utf-8')
-        frontend_codes = set(re.findall(r'value:\s*"([^"]+)"', registry))
-        self.assertGreater(len(frontend_codes), 0)
-        self.assertEqual(frontend_codes - set(GAME_MAX_SCORES), set())
-
-    def test_contract_codes_are_valid_backend_choices_with_positive_int_maxima(self):
-        backend_codes = {code for code, _ in Content.GAME_CHOICES}
-        self.assertEqual(set(GAME_MAX_SCORES) - backend_codes, set())
+    def test_every_registered_game_has_a_positive_int_maximum(self):
+        self.assertEqual(set(GAME_MAX_SCORES), set(GAMES))
         for code, max_score in GAME_MAX_SCORES.items():
             self.assertIsInstance(max_score, int, code)
             self.assertNotIsInstance(max_score, bool, code)

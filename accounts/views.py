@@ -28,7 +28,7 @@ from .surveys import (
     valid_answers,
 )
 from .permissions import IsAdmin, IsTeacher, IsStudent, ReadAuthenticatedWriteStudent
-from .game_scoring import get_max_score
+from .game_registry import get_max_score
 from rest_framework.permissions import AllowAny
 from django.db.models import Count, Sum, Avg, Q, Prefetch, F
 from django.db import transaction, IntegrityError

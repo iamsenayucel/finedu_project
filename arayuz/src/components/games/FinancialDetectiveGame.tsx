@@ -242,7 +242,7 @@ export default function FinancialDetectiveGame({ onComplete }: FinancialDetectiv
   // 400 ms'lik geri bildirim sırasında Evet/Hayır butonları ekranda kalıyor.
   // Kilit olmadan hızlı çift tıklama aynı soruyu iki kez puanlayıp toplamı
   // MAX_SCORE'un üstüne çıkarabiliyordu — sunucu böyle bir puanı artık
-  // reddettiği için (accounts/game_scoring.py) öğrencinin kaydı kaybolurdu.
+  // reddettiği için (accounts/game_registry.py) öğrencinin kaydı kaybolurdu.
   const answerLockRef = useRef(false);
 
   const handleAnswerQuestion = (answer: string) => {

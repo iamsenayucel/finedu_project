@@ -9,6 +9,7 @@ from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from .game_registry import GAMES
 from .models import (
     CustomUser, SupportOrganization, StudentSupportPreference,
     Classroom, Unit, Subtopic, Content, UserProgress, UserBadge,
@@ -1165,33 +1166,67 @@ class WriteEndpointSerializerValidationTests(TestCase):
         self.assertEqual(self.subtopic.order, 2)
 
 
-class GameRegistryConsistencyTests(TestCase):
-    """AŞAMA 2 — Hedef 3: admin panelinde seçilebilen her game_code'un
-    backend Content.GAME_CHOICES içinde de geçerli olduğunu doğrular.
+FRONTEND_GAME_REGISTRY = (
+    Path(__file__).resolve().parent.parent
+    / 'arayuz' / 'src' / 'components' / 'games' / 'gameRegistry.ts'
+)
 
-    Bu, GameContainer.tsx / AdminPanel.tsx (frontend) ile accounts/models.py
-    (backend) arasındaki drift'i otomatik yakalayan minimal, cross-language
-    bir statik tutarlılık kontrolüdür (bkz. final rapor "Game Registry").
+
+def frontend_game_codes():
+    """gameRegistry.ts'teki ``GAMES`` nesnesinin anahtarları (oyun kodları)."""
+    source = FRONTEND_GAME_REGISTRY.read_text(encoding='utf-8')
+    block = re.search(r'export const GAMES\b[^=]*=\s*\{\n(.*?)\n\};', source, re.S)
+    if block is None:
+        return set()
+    return set(re.findall(r'^  ([a-z][a-z0-9_]*): \{', block.group(1), re.M))
+
+
+class GameRegistryConsistencyTests(TestCase):
+    """Oyun kaydı iki deploy edilen uygulamada birer kez tutulur:
+    accounts/game_registry.py (backend: choices + azami puan) ve
+    arayuz/src/components/games/gameRegistry.ts (frontend: bileşen + admin
+    etiketi). Bu testler iki listenin AYNI kod kümesini taşıdığını iki yönde
+    doğrular; yeni bir oyun yalnızca bir tarafa eklenirse CI kırılır.
     """
 
-    def test_admin_panel_game_options_are_all_valid_backend_choices(self):
-        registry_path = (
-            Path(__file__).resolve().parent.parent
-            / 'arayuz' / 'src' / 'components' / 'games' / 'gameRegistry.ts'
-        )
-        self.assertTrue(registry_path.exists(), f'gameRegistry.ts bulunamadı: {registry_path}')
+    def test_frontend_registry_is_parseable(self):
+        self.assertTrue(FRONTEND_GAME_REGISTRY.exists(), f'gameRegistry.ts bulunamadı: {FRONTEND_GAME_REGISTRY}')
+        # Regex sessizce bozulursa aşağıdaki eşitlik testleri boş küme ile
+        # yanıltıcı biçimde geçmesin.
+        self.assertGreater(len(frontend_game_codes()), 30)
 
-        source = registry_path.read_text(encoding='utf-8')
-        frontend_codes = set(re.findall(r'value:\s*"([^"]+)"', source))
-        self.assertGreater(len(frontend_codes), 0, 'gameRegistry.ts içinde hiç game code bulunamadı.')
-
-        backend_codes = {choice[0] for choice in Content.GAME_CHOICES}
-        missing_from_backend = frontend_codes - backend_codes
+    def test_every_frontend_game_is_known_to_backend(self):
+        missing = frontend_game_codes() - set(GAMES)
         self.assertEqual(
-            missing_from_backend, set(),
-            f'Şu game code(lar) admin panelinde seçilebilir ama backend '
-            f'GAME_CHOICES içinde yok: {missing_from_backend}',
+            missing, set(),
+            f'Şu oyun(lar) gameRegistry.ts içinde var ama accounts/game_registry.py '
+            f'GAMES içinde yok (admin seçebilir, sunucu reddeder): {missing}',
         )
+
+    def test_every_backend_game_has_a_frontend_component(self):
+        missing = set(GAMES) - frontend_game_codes()
+        self.assertEqual(
+            missing, set(),
+            f'Şu oyun(lar) accounts/game_registry.py GAMES içinde var ama '
+            f'gameRegistry.ts içinde bileşeni yok ("Oyun Bulunamadı" gösterir): {missing}',
+        )
+
+    def test_model_choices_come_from_registry(self):
+        field = Content._meta.get_field('game_code')
+        self.assertEqual([code for code, _ in field.choices], list(GAMES))
+
+    def test_removed_stock_market_code_is_rejected_by_admin_api(self):
+        admin = make_user('ADMIN', username='registry_admin')
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=admin).key}')
+        unit = Unit.objects.create(title='U', target_grade='HIGH', badge_name='B')
+        subtopic = Subtopic.objects.create(unit=unit, title='S')
+        res = client.post('/api/contents/add/', {
+            'subtopicId': subtopic.id, 'contentTitle': 'Borsa', 'contentType': 'GAME',
+            'game_code': 'stock_market',
+        }, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(Content.objects.filter(title='Borsa').exists())
 
 
 class DeadCodeRegressionTests(TestCase):

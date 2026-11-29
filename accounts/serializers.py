@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import translation
 from rest_framework import serializers
 from .models import CustomUser, Unit, Subtopic, Content, UserProgress, SupportOrganization, StudentSupportPreference
+from .game_registry import game_choices
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -101,7 +102,7 @@ class ContentCreateSerializer(serializers.Serializer):
     contentType = serializers.ChoiceField(choices=Content.CONTENT_TYPES)
     # game_code isteğe bağlı: VIDEO içerikte gönderilmeyebilir/boş gönderilebilir.
     game_code = serializers.ChoiceField(
-        choices=Content.GAME_CHOICES, required=False, allow_null=True, allow_blank=True,
+        choices=game_choices(), required=False, allow_null=True, allow_blank=True,
     )
 
 
@@ -112,7 +113,7 @@ class ContentUpdateSerializer(serializers.Serializer):
     contentTitle = serializers.CharField(max_length=200, required=False)
     contentType = serializers.ChoiceField(choices=Content.CONTENT_TYPES, required=False)
     game_code = serializers.ChoiceField(
-        choices=Content.GAME_CHOICES, required=False, allow_null=True, allow_blank=True,
+        choices=game_choices(), required=False, allow_null=True, allow_blank=True,
     )
 
 

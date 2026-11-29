@@ -4,6 +4,8 @@ import uuid
 from django.db.models import Sum
 from datetime import date
 
+from .game_registry import game_choices
+
 # 1. KULLANICI MODELLERİ
 class CustomUser(AbstractUser):
     ROLE_CHOICES = (
@@ -78,58 +80,16 @@ class Subtopic(models.Model):
 class Content(models.Model):
     CONTENT_TYPES = (('VIDEO', 'Video'), ('GAME', 'Oyun/Simülasyon'))
 
-    GAME_CHOICES = (
-        ('financial_detective', '🕵️‍♂️ Finansal Medya Okuryazarlığı - 2'),
-        ('drag_drop_needs', '🛒 İstek mi İhtiyaç mı? (İlkokul)'),
-        ('stock_market', '📈 Borsa Simülatörü (Çok Yakında)'),
-        # NOT: Aşağıdaki 10 kod, GameContainer.tsx (frontend render switch) ve
-        # AdminPanel.tsx (admin seçim listesi) içinde tam çalışır oyunlar
-        # olarak zaten mevcuttu, ancak burada (backend choices) hiç
-        # tanımlanmamışlardı — AŞAMA 2 game-registry drift düzeltmesi.
-        ('risk_hunter', '🎯 Risk Getiri Dengesi - 2'),
-        ('real_data_hunter', '🔍 Finansal Medya Okuryazarlığı - 1'),
-        ('space_shopping_depot', '🚀 Uzay Alışveriş Deposu - İstek & İhtiyaç'),
-        ('risk_return_tradeoff', '📈 Risk Getiri Dengesi - 1'),
-        ('economic_terms', '💡 Finansal Sistem Kavramlarını Keşfet - 1'),
-        ('money_flow', '💸 Finansal Sistem Kavramlarını Keşfet - 2'),
-        ('revenue_matching', '💰 Gelir Türleri - 1'),
-        ('future_choice', '🎯 Gelir Türleri - 2'),
-        ('investment_methods', '💹 Yasal Yatırım Araçlarını Keşfet'),
-        ('scam_detector', '🕵️ Finansal Güvenlik Yöntemleri - 1'),
-        ('financial_concept_hunt', '📊 Finansal Sistem - Ölçme Değerlendirme 1'),
-        ('financial_system_concepts_2', '📊 Finansal Sistem - Ölçme Değerlendirme 2'),
-        ('income_type_assessment', '📊 Gelir Türleri - Ölçme Değerlendirme 1'),
-        ('media_literacy_assessment', '📊 Finansal Medya Okuryazarlığı - Ölçme Değerlendirme 2'),
-        ('credit_card_awareness', '💳 Sağlıklı Borçlanma ve Kredi Kullanımı - 1'),
-        ('credit_cost_analysis', '🧮 Sağlıklı Borçlanma ve Kredi Kullanımı - 2'),
-        ('investment_or_consumption', '⚖️ Yatırım mı, Tüketim mi?'),
-        ('information_filter', '📊 Finansal Medya Okuryazarlığı - Ölçme Değerlendirme 1'),
-        ('market_detective', '📊 Risk Getiri Dengesi - Ölçme Değerlendirme 1'),
-        ('portfolio_master', '📊 Risk Getiri Dengesi - Ölçme Değerlendirme 2'),
-        ('legal_investment_assessment', '📊 Yasal Yatırım Araçları - Ölçme ve Değerlendirme'),
-        ('legal_investment_assessment_2', '📊 Finansal Güvenlik Yöntemleri - Ölçme Değerlendirme 1'),
-        ('economic_glossary_match', '📖 Ekonomi Sözlüğü'),
-        ('media_glossary_puzzle', '🧩 Ekonomi Sözlüğü'),
-        ('income_glossary_puzzle', '💰 Ekonomi Sözlüğü'),
-        ('risk_glossary_puzzle', '🧩 Ekonomi Sözlüğü'),
-        ('credit_financing_glossary_puzzle', '🧩 Ekonomi Sözlüğü'),
-        ('fraud_hunt_glossary_puzzle', '🎣 Ekonomi Sözlüğü'),
-        ('legal_investment_glossary_puzzle', '⚖️ Ekonomi Sözlüğü'),
-        ('debt_credit_assessment', '📊 Sağlıklı Borçlanma ve Kredi Kullanımı - Ölçme Değerlendirme 2'),
-        ('debt_credit_assessment_2', '📊 Sağlıklı Borçlanma ve Kredi Kullanımı - Ölçme Değerlendirme 1'),
-        ('asset_liability_glossary_puzzle', '🧩 Ekonomi Sözlüğü'),
-        ('asset_income_expense_assessment', '💻 Aktif ve Pasif Varlık Mantığı - 1'),
-        ('short_long_term_impact', '⏳ Kısa ve Uzun Vadeli Finansal Etki - 1'),
-        ('short_long_term_glossary_puzzle', '🧩 Ekonomi Sözlüğü'),
-        ('investment_consumption_case_assessment', '📊 Aktif ve Pasif Varlık Mantığı - Ölçme Değerlendirme 1'),
-    )
+    # Geçerli oyun kodları ve etiketleri accounts/game_registry.py GAMES
+    # tablosunda (tek kaynak). choices bir callable olduğu için oyun
+    # eklemek/etiket değiştirmek yeni migration üretmez.
     
     subtopic = models.ForeignKey(Subtopic, on_delete=models.CASCADE, related_name='contents')
     title = models.CharField(max_length=200)
     content_type = models.CharField(max_length=55, choices=CONTENT_TYPES)
     video_file = models.FileField(upload_to='videos/', null=True, blank=True)
     game_file_path = models.CharField(max_length=255, null=True, blank=True)
-    game_code = models.CharField(max_length=50, choices=GAME_CHOICES, blank=True, null=True, verbose_name="Oyun Seçimi")
+    game_code = models.CharField(max_length=50, choices=game_choices, blank=True, null=True, verbose_name="Oyun Seçimi")
     order = models.IntegerField(default=0)
     class Meta:
         ordering = ['order', 'id']
